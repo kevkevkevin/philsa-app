@@ -2,17 +2,13 @@ import { getDatabase } from "@/db/runtime";
 import { isAppJson, uuidPattern } from "@/lib/guest";
 import { authConfig, sessionPlayer } from "@/lib/account";
 import { clubBannerUrl } from "@/lib/club-banners";
+import { foundingClub } from "@/lib/clubs";
 import { matchCategory, nameLockDays, playerFields, skillLevels, type Club, type MatchResult, type Player, type PlayerFields } from "@/lib/players";
 import { gameWinner, targets, type DoublesSetup } from "@/lib/side-out";
 
 export const dynamic = "force-dynamic";
 const headers = { "Cache-Control": "no-store" };
 const fail = (error: string, status: number) => Response.json({ error }, { status, headers });
-const foundingClub: Club = {
-  id: "5c6083f7-e81f-4828-bfa7-7a6c79645160",
-  name: "Phil Saudi Racquet Club", city: "Jeddah",
-  description: "A racquet club for the pickleball community in Jeddah.", website: null,
-};
 const columns = "id, display_name, username, avatar, city, skill_level, club_id, match_category, names_locked_until";
 
 export async function GET(request: Request) {

@@ -88,7 +88,7 @@ export const guestProfiles = sqliteTable("philsa_guest_profiles", {
   clubId: text("club_id"),
   matchCategory: text("match_category"),
   namesLockedUntil: text("names_locked_until"),
-});
+}, (table) => [index("philsa_guest_profiles_club_idx").on(table.clubId)]);
 
 export const accounts = sqliteTable("philsa_accounts", {
   authSubject: text("auth_subject").primaryKey().notNull(),
@@ -111,6 +111,7 @@ export const playerMatchPreferences = sqliteTable("philsa_match_preferences", {
 export const guestClubs = sqliteTable("philsa_guest_clubs", {
   id: text().primaryKey().notNull(),
   createdBy: text("created_by").notNull().references(() => guestProfiles.playerKey),
+  chairmanId: text("chairman_id").references(() => guestProfiles.id, { onDelete: "set null" }),
   name: text().notNull(),
   city: text().notNull(),
   lookup: text().notNull().unique(),

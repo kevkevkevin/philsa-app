@@ -389,7 +389,10 @@ textarea { resize: vertical; }
 .profile-panel > .button { margin-top: 8px; }
 .profile-install { margin-top: 14px; }
 .club-card { display: grid; gap: 6px; justify-items: start; align-content: start; overflow-wrap: anywhere; }
-.club-card h2 { margin-top: 2px; font: 700 1.35rem/1.15 var(--display); letter-spacing: -.045em; }
+.club-card h2 { width: 100%; margin-top: 2px; font: 700 1.35rem/1.15 var(--display); letter-spacing: -.045em; }
+.club-card-link { display: grid; width: 100%; justify-items: start; gap: 7px; padding: 0; border: 0; border-radius: 12px; background: transparent; text-align: left; letter-spacing: inherit; }
+.club-card-title { display: flex; width: 100%; justify-content: space-between; align-items: center; gap: 7px; }
+.club-card-title svg, .club-card-link:hover { color: var(--blue); }
 .club-card p { color: var(--muted); font-size: .89rem; }
 .club-location { display: inline-flex; align-items: center; gap: 4px; }
 .club-card .button-row { margin-top: 6px; }
@@ -500,7 +503,24 @@ button.court-score-tile:hover, button.court-score-tile:active { background: #283
 }
 
 .club-banner { display: block; width: 100%; min-width: 0; aspect-ratio: 3 / 1; object-fit: cover; border-radius: 12px; background: var(--blue-soft); }
-.club-card .club-banner { grid-column: 1 / -1; }
+.club-banner-placeholder { display: grid; place-items: center; background: radial-gradient(ellipse at 75% 0%, #45a283 0%, transparent 67%), linear-gradient(118deg, #14285c, #2164b9); color: #e9f5ff; }
+.club-banner-placeholder img { width: auto; height: min(70%, 84px); max-width: 40%; aspect-ratio: 1; padding: 4px; object-fit: contain; border-radius: 16px; background: #000; }
+.club-banner-tools { padding: 8px 12px; border: 1px solid var(--line); border-radius: 12px; }
+.club-banner-tools summary { color: var(--blue-dark); font-size: .82rem; font-weight: 800; cursor: pointer; }
+.club-banner-tools form { padding-top: 10px; }
+.club-people-panel { display: grid; gap: 9px; justify-items: start; min-width: 0; padding: 12px; border: 1px solid var(--line); border-radius: 15px; }
+.club-chairman { border-color: #cfdef8; background: #f0f6ff; }
+.club-people-panel h3 { display: flex; align-items: center; gap: 7px; font-size: .97rem; }
+.club-people-panel h3 svg { color: var(--blue); }
+.club-people-panel h3 span, .club-role { border-radius: 999px; background: #e3efff; color: var(--blue-dark); padding: 3px 7px; font-size: .72rem; font-weight: 800; }
+.club-people-panel p, .club-person small { color: var(--muted); font-size: .8rem; }
+.club-person { display: flex; align-items: center; gap: 8px; min-width: 0; overflow-wrap: anywhere; }
+.club-person strong, .club-person small { display: block; }
+.club-person strong { font-size: .87rem; }
+.club-people-list { width: 100%; margin: 0; padding: 0; list-style: none; }
+.club-people-list li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 0; }
+.club-people-list li + li { border-top: 1px solid var(--line); }
+.club-people-list .button { min-height: 36px; padding: 6px 8px; font-size: .74rem; }
 .hosted-plays, .hosted-roster ul { display: grid; gap: 7px; margin: 0; padding: 0; list-style: none; }
 .hosted-plays li { display: flex; justify-content: space-between; align-items: center; gap: 9px; }
 .hosted-plays li > div { min-width: 0; overflow-wrap: anywhere; }

@@ -391,6 +391,10 @@ export function Philsa({ today }: { today: string }) {
     if (window.location.hash !== `#session=${id}`) window.history.pushState(null, "", `#session=${id}`);
   }
 
+  function openClub(club: Club) {
+    setOverlay({ type: "club-profile", id: club.id });
+  }
+
   async function changeSession(body: Record<string, unknown>) {
     if (firstRequest.current) await firstRequest.current;
     const response = await fetch("/api/sessions", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -545,12 +549,12 @@ export function Philsa({ today }: { today: string }) {
               refresh={() => { void refresh(); void live.refresh(); }} open={openSessionCourt} practice={() => go("match", "#practice")} />)}
           {view === "clubs" && <ClubDirectory clubs={clubs} player={player} error={playerData.clubError} retry={() => void playerData.reloadClubs()}
             register={() => player ? setOverlay({ type: "register-club" }) : startOnboarding({ registerNext: true })} select={chooseClub}
-            open={(club) => setOverlay({ type: "club-profile", id: club.id })} />}
+            open={openClub} />}
           {view === "leaderboard" && <Leaderboard key={player?.id ?? "guest"} player={player} scoreRevision={scoreRevision} />}
           {view === "profile" && <PlayerProfile player={player} club={clubs.find((club) => club.id === player?.club_id)} sessions={sessions}
             loading={playerLoading} error={profileError} canCreateProfile={canCreateProfile} edit={() => setOverlay({ type: "edit-profile" })}
             start={() => canCreateProfile ? startOnboarding() : setOverlay({ type: "guest-name" })}
-            openSession={openSession} browsePlay={() => go("open-play")} browseClubs={() => go("clubs")} retry={() => void playerData.reloadPlayer()}
+            openSession={openSession} openClub={openClub} browsePlay={() => go("open-play")} browseClubs={() => go("clubs")} retry={() => void playerData.reloadPlayer()}
             logIn={authEnabled && !signedIn ? () => setOverlay({ type: "account", mode: "login" }) : undefined}
             signUp={authEnabled && !signedIn ? () => setOverlay({ type: "account", mode: "signup" }) : undefined}
             logOut={signedIn ? () => void logOut() : undefined} signingOut={signingOut}

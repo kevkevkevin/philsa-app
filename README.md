@@ -19,6 +19,7 @@ node --import ./scripts/sites-env.mjs ./node_modules/wrangler/bin/wrangler.js d1
 node --import ./scripts/sites-env.mjs ./node_modules/wrangler/bin/wrangler.js d1 execute DB --local --config dist/server/wrangler.json --persist-to .wrangler/state --file drizzle/0007_open_play_price_and_points.sql
 node --import ./scripts/sites-env.mjs ./node_modules/wrangler/bin/wrangler.js d1 execute DB --local --config dist/server/wrangler.json --persist-to .wrangler/state --file drizzle/0008_accounts_and_name_lock.sql
 node --import ./scripts/sites-env.mjs ./node_modules/wrangler/bin/wrangler.js d1 execute DB --local --config dist/server/wrangler.json --persist-to .wrangler/state --file drizzle/0009_session_scorers.sql
+node --import ./scripts/sites-env.mjs ./node_modules/wrangler/bin/wrangler.js d1 execute DB --local --config dist/server/wrangler.json --persist-to .wrangler/state --file drizzle/0010_club_chairman.sql
 npm run dev
 ```
 
@@ -33,6 +34,8 @@ Import the GitHub repository as a Next.js project. Connect a Turso SQLite databa
 Set `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` to enable email and password accounts. In Supabase Authentication → Sign In / Providers, enable email and sign-ups and turn off Confirm email for immediate sign-in. Supabase authenticates accounts while the app database stores profiles, club listings, game history, and sessions. Local installs without authentication settings use browser guest profiles.
 
 On first sign-in from a browser with an existing guest profile, the account keeps that browser’s profile and game records. After that, log in with the same account to use the profile on another device. Display names and usernames lock for 30 days when first set and after either name changes. Existing profiles start their lock when migration 0008 runs.
+
+Club profiles show their banner, chairman, and players who selected that club on their PHILSA profiles. Club owners can replace the banner and name a member as chairman. The club owner is the default chairman for player-registered clubs.
 
 Open-play sessions, court lists, rosters, live scores, and completed session games use the app database. The open-play host controls check-in, match lineups, and the shared score. Club banners use private object storage. The profile reads upcoming games from the shared roster. The practice scorekeeper stores its current match on the device. The court directory links to venue contacts and maps for availability and bookings. Session times use Asia/Riyadh.
 

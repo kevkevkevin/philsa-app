@@ -43,6 +43,9 @@ export type Club = {
   owned?: boolean;
 };
 
+export type ClubMember = Pick<Player, "id" | "display_name" | "username" | "avatar">;
+export type ClubRoster = { chairman: ClubMember | null; members: ClubMember[]; memberCount: number; nextOffset: number | null };
+
 export type PlayerFields = {
   display_name: string;
   username: string;

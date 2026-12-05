@@ -1,17 +1,17 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { makeUsername, playerFields, type Club, type MatchResult, type Player, type PlayerFields } from "@/lib/players";
+import { makeUsername, playerFields, type Club, type ClubRoster, type MatchResult, type Player, type PlayerFields } from "@/lib/players";
 
 const matchesPerPage = 12;
 export type AccountAction = "signup" | "login" | "logout";
 type PlayerData = { player: Player | null; clubs: Club[]; signedIn: boolean; authEnabled: boolean };
 const emptyData: PlayerData = { player: null, clubs: [], signedIn: false, authEnabled: false };
 
-async function request<T>(path: string, body?: unknown) {
+async function request<T>(path: string, body?: unknown, signal?: AbortSignal) {
   const response = await fetch(path, body ? {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
-  } : { cache: "no-store" });
+  } : { cache: "no-store", signal });
   const data = await response.json().catch(() => null) as (T & { error?: string }) | null;
   if (!response.ok || !data) throw new Error(data?.error || "Player data couldn’t be loaded. Try again shortly.");
   return data;
@@ -90,4 +90,12 @@ export async function loadMatchHistory(offset: number) {
 
 export async function recordMatch(result: MatchResult) {
   await request(playerPath, { action: "record_match", input: result });
+}
+
+export function loadClubRoster(id: string, offset: number, signal?: AbortSignal) {
+  return request<ClubRoster>(`/api/club-profile?club=${encodeURIComponent(id)}&offset=${offset}`, undefined, signal);
+}
+
+export function setClubChairman(id: string, chairmanId: string | null) {
+  return request<{ saved: boolean }>(`/api/club-profile?club=${encodeURIComponent(id)}`, { chairmanId });
 }

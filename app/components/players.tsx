@@ -1,13 +1,15 @@
 "use client";
 
 import { useEffect, useId, useState, type FormEvent } from "react";
-import { CalendarDays, Check, CircleDot, ExternalLink, ImagePlus, LockKeyhole, LogOut, MapPin, Pencil, Plus, Search, Smartphone, Sparkles, Trophy, UserRound, UsersRound } from "lucide-react";
+import { CalendarDays, Check, ChevronRight, CircleDot, ExternalLink, ImagePlus, LockKeyhole, LogOut, MapPin, Pencil, Plus, Search, Smartphone, Sparkles, Trophy, UserRound, UsersRound } from "lucide-react";
 import { loadMatchHistory } from "@/hooks/use-player-data";
 import { displayDate, jeddahTime, sessionCourtLabel, type Session } from "@/lib/play";
 import { bannerMimeTypes, bannerUploadLimit } from "@/lib/club-banners";
+import { foundingClub } from "@/lib/clubs";
 import { avatars, matchCategory, matchCategoryLabels, nameLockDays, saudiCities, skillLevels, type Club, type MatchCategory, type MatchResult, type Player, type PlayerAvatar, type PlayerFields, type PlayerSkill } from "@/lib/players";
 import { RankingCard } from "./leaderboard";
 import { PlayerPortrait } from "./player-art";
+import { ClubPeople } from "./club-people";
 
 type ProfileDraft = Omit<PlayerFields, "username">;
 type SavePlayer = (values: ProfileDraft & { username?: string }) => Promise<void>;
@@ -256,9 +258,10 @@ function ProfileHistory({ playerId }: { playerId: string }) {
   );
 }
 
-export function PlayerProfile({ player, club, sessions, loading, canCreateProfile, error, edit, start, openSession, browsePlay, browseClubs, retry, install, openLeaderboard, scoreRevision, logIn, signUp, logOut, signingOut }: {
+export function PlayerProfile({ player, club, sessions, loading, canCreateProfile, error, edit, start, openSession, openClub, browsePlay, browseClubs, retry, install, openLeaderboard, scoreRevision, logIn, signUp, logOut, signingOut }: {
   player: Player | null; club?: Club; sessions: Session[]; loading: boolean; canCreateProfile: boolean; error: string; edit: () => void; start: () => void;
   openSession: (id: string) => void; browsePlay: () => void; browseClubs: () => void; retry: () => void; install: () => void; openLeaderboard: () => void;
+  openClub: (club: Club) => void;
   scoreRevision: number;
   logIn?: () => void; signUp?: () => void; logOut?: () => void; signingOut: boolean;
 }) {
@@ -309,7 +312,8 @@ export function PlayerProfile({ player, club, sessions, loading, canCreateProfil
         </section>
         <section className="form-panel profile-panel">
           <h2><UsersRound size={19} /> My club</h2>
-          {club ? <div className="profile-club"><span className="mini-icon"><UsersRound size={19} /></span><div><strong>{club.name}</strong><p>{club.city}, Saudi Arabia</p></div></div>
+          {club ? <div className="profile-club"><span className="mini-icon"><UsersRound size={19} /></span><div>
+            <button className="text-link" type="button" onClick={() => openClub(club)}>{club.name}<ChevronRight size={15} /></button><p>{club.city}, Saudi Arabia</p></div></div>
             : <p className="profile-empty">Choose a club from the directory when you’re ready.</p>}
           <button className="text-link" type="button" onClick={browseClubs}>Browse clubs</button>
         </section>
@@ -353,12 +357,13 @@ export function ClubDirectory({ clubs, player, error, retry, register, select, o
       {selectionError && <p className="load-error" role="alert">{selectionError}</p>}
       <div className="directory-grid club-grid">
         {filtered.map((club, index) => <article className="form-panel club-card" key={club.id}>
-          {club.bannerUrl ? <img className="club-banner" src={club.bannerUrl} alt="" loading="lazy" /> :
-            <span className={`mini-icon mini-${index % 2}`}><UsersRound size={21} /></span>}
-          <h2>{club.name}</h2><p className="club-location"><MapPin size={15} /> {club.city}, Saudi Arabia</p>
+          <h2><button className="club-card-link" type="button" onClick={() => open(club)} aria-label={`View club ${club.name}`}>
+            {club.bannerUrl ? <img className="club-banner" src={club.bannerUrl} alt="" loading="lazy" /> :
+              <span className={`mini-icon mini-${index % 2}`}><UsersRound size={21} /></span>}
+            <span className="club-card-title">{club.name}<ChevronRight size={18} /></span>
+          </button></h2><p className="club-location"><MapPin size={15} /> {club.city}, Saudi Arabia</p>
           {club.description && <p>{club.description}</p>}
           <div className="button-row">
-            <button className="button button-secondary" type="button" onClick={() => open(club)}>{club.owned ? "Manage banner" : "View club"}<span className="sr-only"> for {club.name}</span></button>
             {player?.club_id === club.id ? <span className="club-member"><Check size={16} /> My club</span>
               : <button className="button button-soft" type="button" disabled={!!saving} onClick={() => void choose(club)}>{saving === club.id ? "Saving…" : "Set as my club"}</button>}
             {club.website && <a className="button button-secondary" href={club.website} target="_blank" rel="noopener noreferrer"><ExternalLink size={15} /> Club link</a>}
@@ -379,11 +384,13 @@ export function ClubProfile({ club, upload }: { club: Club; upload: (file: File)
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!file) return;
+    const form = event.currentTarget;
     setPending(true);
     setError("");
     setStatus("");
     try {
       await upload(file);
+      form.reset();
       setFile(null);
       setStatus("Club banner saved.");
     } catch (cause) { setError(cause instanceof Error ? cause.message : "The banner couldn’t be uploaded."); }
@@ -391,23 +398,30 @@ export function ClubProfile({ club, upload }: { club: Club; upload: (file: File)
   }
 
   return <div className="dialog-stack">
-    {club.bannerUrl && <img className="club-banner" src={club.bannerUrl} alt={`${club.name} banner`} />}
+    {club.bannerUrl ? <img className="club-banner" src={club.bannerUrl} alt={`${club.name} banner`} />
+      : <div className="club-banner club-banner-placeholder" aria-hidden="true">
+        {club.id === foundingClub.id ? <img src="/images/philsa-mark.png" alt="" width={84} height={84} /> : <UsersRound size={42} />}
+      </div>}
     {club.description && <p>{club.description}</p>}
     {club.website && <a className="text-link" href={club.website} target="_blank" rel="noopener noreferrer"><ExternalLink size={16} /> Club website</a>}
-    {club.owned && <form className="dialog-stack" onSubmit={submit}>
-      <label>Banner image <small>JPEG, PNG or WebP · 4 MB max</small>
-        <input type="file" name="banner" accept={bannerMimeTypes.join(",")} onChange={(event) => {
-          const selected = event.target.files?.[0] ?? null;
-          setFile(null);
-          setStatus("");
-          if (selected && (selected.size > bannerUploadLimit || !bannerMimeTypes.some((type) => type === selected.type))) {
-            setError("Choose a JPEG, PNG or WebP image up to 4 MB.");
-          } else { setError(""); setFile(selected); }
-        }} />
-      </label>
-      <button className="button button-primary wide" disabled={!file || pending}><ImagePlus size={18} /> {pending ? "Uploading…" : club.bannerUrl ? "Replace banner" : "Upload banner"}</button>
-    </form>}
-    {error && <p className="form-error" role="alert">{error}</p>}
-    {status && <p role="status">{status}</p>}
+    {club.owned && <details className="club-banner-tools">
+      <summary>Manage banner</summary>
+      <form className="dialog-stack" onSubmit={submit}>
+        <label>Banner image <small>JPEG, PNG or WebP · 4 MB max</small>
+          <input type="file" name="banner" accept={bannerMimeTypes.join(",")} onChange={(event) => {
+            const selected = event.target.files?.[0] ?? null;
+            setFile(null);
+            setStatus("");
+            if (selected && (selected.size > bannerUploadLimit || !bannerMimeTypes.some((type) => type === selected.type))) {
+              setError("Choose a JPEG, PNG or WebP image up to 4 MB.");
+            } else { setError(""); setFile(selected); }
+          }} />
+        </label>
+        <button className="button button-primary wide" disabled={!file || pending}><ImagePlus size={18} /> {pending ? "Uploading…" : club.bannerUrl ? "Replace banner" : "Upload banner"}</button>
+        {error && <p className="form-error" role="alert">{error}</p>}
+        {status && <p role="status">{status}</p>}
+      </form>
+    </details>}
+    <ClubPeople club={club} />
   </div>;
 }
