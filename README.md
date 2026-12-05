@@ -18,6 +18,7 @@ node --import ./scripts/sites-env.mjs ./node_modules/wrangler/bin/wrangler.js d1
 node --import ./scripts/sites-env.mjs ./node_modules/wrangler/bin/wrangler.js d1 execute DB --local --config dist/server/wrangler.json --persist-to .wrangler/state --file drizzle/0006_end_open_play.sql
 node --import ./scripts/sites-env.mjs ./node_modules/wrangler/bin/wrangler.js d1 execute DB --local --config dist/server/wrangler.json --persist-to .wrangler/state --file drizzle/0007_open_play_price_and_points.sql
 node --import ./scripts/sites-env.mjs ./node_modules/wrangler/bin/wrangler.js d1 execute DB --local --config dist/server/wrangler.json --persist-to .wrangler/state --file drizzle/0008_accounts_and_name_lock.sql
+node --import ./scripts/sites-env.mjs ./node_modules/wrangler/bin/wrangler.js d1 execute DB --local --config dist/server/wrangler.json --persist-to .wrangler/state --file drizzle/0009_session_scorers.sql
 npm run dev
 ```
 
@@ -40,6 +41,8 @@ Leaderboard scores start at 200. A completed match started from the hosted roste
 Open-play details show the host and joined players. Hosts list a price per player in SAR, including free sessions. Players join with their profile and earn 5 points once per session while registered. Leaving or cancelling removes the join bonus. The host's automatically reserved spot and demo sessions carry no join bonus.
 
 Open **Start match** from a court or **Hosted by me → Manage** to set up a match. The host checks in players on the session roster, then picks four or uses Smart matchmaking. Suggestions give priority to players with fewer games and balance the teams by skill rating. The host can filter for women’s or men’s doubles and choose who serves and receives first.
+
+The court board shows every court, its players, and its current score. Only the host can start matches or assign a registered participant as the session scorer. The host and assigned scorer can record rallies, undo a score change, or enter both team scores and select the serving player. A valid winning score completes the match and updates its result.
 
 Ending a session closes the roster and scorekeeper, marks ongoing matches unfinished, and keeps completed games in the host dashboard. Hosts can reopen the results from **Open play → Hosted by me**.
 

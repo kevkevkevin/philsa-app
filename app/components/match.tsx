@@ -1,17 +1,18 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
-import { Check, MapPin, Play, RotateCcw, Trophy, UsersRound } from "lucide-react";
+import { Check, MapPin, PencilLine, Play, RotateCcw, Trophy, UsersRound } from "lucide-react";
 import { recordMatch } from "@/hooks/use-player-data";
 import { matchStatus, type LiveMatch, type LiveMatchAction } from "@/lib/live-matches";
 import { pointsPerGame } from "@/lib/leaderboard";
 import { matchScore, readSavedMatch } from "@/lib/matches";
 import { sessionCourts, venues, type Session } from "@/lib/play";
 import {
-  positions, playerTeam, scoreGame, gameWinner, readSetup, targets,
-  type DoublesSetup, type DoublesState, type PlayerIndex, type Score, type Side, type Team,
+  positions, playerTeam, scoreGame, gameWinner, readScoreEntry, readSetup, targets,
+  type DoublesSetup, type DoublesState, type PlayerIndex, type Score, type ScoreEntry, type Side, type Team,
 } from "@/lib/side-out";
 import { Pickleball, PlayerPortrait } from "./player-art";
+import { CourtFace } from "./court-board";
 
 type PracticeMatch = {
   id: string; venue: string; court: string; setup: DoublesSetup; rallies: Team[]; ended: boolean; updatedAt: string;
@@ -123,9 +124,10 @@ function PracticeSetup({ venue = venues[0].name, court = "Court 1", previous, st
   </form>;
 }
 
-export function ScorePanel({ match, venue, court, editable, canSave = editable, pending, playerId, action, restart, startProfile, openProfile }: {
-  match: LiveMatch; venue: string; court: string; editable: boolean; canSave?: boolean; pending: boolean; playerId?: string;
+export function ScorePanel({ match, venue, court, editable, canManage = editable, canSave = editable, pending, playerId, action, restart, editScore, startProfile, openProfile }: {
+  match: LiveMatch; venue: string; court: string; editable: boolean; canManage?: boolean; canSave?: boolean; pending: boolean; playerId?: string;
   action: (action: LiveMatchAction) => void; restart: () => void; startProfile: () => void; openProfile: () => void;
+  editScore?: () => void;
 }) {
   const { setup, state } = match;
   const [saved, setSaved] = useState(false);
@@ -137,6 +139,8 @@ export function ScorePanel({ match, venue, court, editable, canSave = editable, 
   const serve = positions(setup, state);
   const server = setup.players[state.server];
   const receiver = setup.players[serve.receiver];
+  const shared = !!match.sessionId;
+  const rally = (team: Team) => action({ action: "rally", id: match.id, winner: team });
 
   useEffect(() => {
     try { setSaved(localStorage.getItem(`${savedResultsKey}:${playerId}:${match.id}`) === match.updatedAt); }
@@ -161,10 +165,10 @@ export function ScorePanel({ match, venue, court, editable, canSave = editable, 
   }
 
   return <div className="live-score-panel">
-    <div className="match-board">
+    {shared ? <CourtFace match={match} rally={editable && stage === "Live" && !pending ? rally : undefined} /> : <div className="match-board">
       <div className="board-heading"><span className="mini-icon"><MapPin size={20} /></span><div><h2>{court}</h2><p>{venue}</p></div></div>
       <CourtDiagram setup={setup} state={state} avatars={match.avatars} />
-    </div>
+    </div>}
     <div className="form-panel score-panel">
       <div className="live-score-call" aria-live="polite">
         {stage === "Live" ? <>
@@ -174,9 +178,9 @@ export function ScorePanel({ match, venue, court, editable, canSave = editable, 
           {state.event === "second-server" && <p className="serve-event">Second server</p>}
         </> : <div className="winner"><Trophy size={21} /><strong>{winner === null ? "Match ended" : `Team ${winner === 0 ? "A" : "B"} wins`}</strong></div>}
       </div>
-      <div className="live-team-score">
+      {!shared && <div className="live-team-score">
         <span>Team A <strong>{state.score[0]}</strong></span><span>Team B <strong>{state.score[1]}</strong></span>
-      </div>
+      </div>}
       {match.ranked && stage !== "Ended" && <p className="ranked-match-note">
         <Trophy size={17} /> {stage === "Final"
           ? `+${pointsPerGame} for each winner · −${pointsPerGame} for each opponent`
@@ -186,16 +190,18 @@ export function ScorePanel({ match, venue, court, editable, canSave = editable, 
         {saved ? <Check size={17} /> : <Trophy size={17} />} {saved ? "Saved · View match history" : saving ? "Saving…" : "Save to match history"}
       </button>}
       {editable && <div className="dialog-stack">
-        {stage === "Live" && <div className="field-pair rally-actions">
+        {stage === "Live" && <>{shared && <p className="scorekeeper-tip">Double-tap a team’s score or use a rally button.</p>}<div className="field-pair rally-actions">
           {([0, 1] as const).map((team) => <button key={team} type="button" className={`button ${team === serve.serving ? "button-primary" : "button-secondary"}`}
-            disabled={pending || saving} onClick={() => action({ action: "rally", id: match.id, winner: team })}>Team {team === 0 ? "A" : "B"} won rally</button>)}
-        </div>}
+            disabled={pending || saving} onClick={() => rally(team)}>Team {team === 0 ? "A" : "B"} won rally</button>)}
+        </div></>}
         <div className="button-row">
-          {!match.ended && <button className="button button-secondary" type="button" disabled={!match.rallyCount || saved || pending || saving}
-            onClick={() => action({ action: "undo", id: match.id })}><RotateCcw size={16} /> Undo rally</button>}
-          {stage === "Live" ? <button className="button button-secondary" type="button" disabled={pending || saving}
+          {editScore && !match.ended && <button className="button button-soft" type="button" disabled={pending || saving}
+            onClick={editScore}><PencilLine size={16} /> Enter score</button>}
+          {!match.ended && <button className="button button-secondary" type="button" disabled={(!match.rallyCount && !match.lastChange) || (!shared && saved) || pending || saving}
+            onClick={() => action({ action: "undo", id: match.id })}><RotateCcw size={16} /> {match.lastChange === "manual-score" ? "Undo score edit" : "Undo rally"}</button>}
+          {canManage && (stage === "Live" ? <button className="button button-secondary" type="button" disabled={pending || saving}
             onClick={() => confirmEnd ? action({ action: "end", id: match.id }) : setConfirmEnd(true)}>{confirmEnd ? "Confirm end match" : "End match"}</button>
-            : <button className="button button-secondary" type="button" disabled={pending || saving} onClick={restart}>New match</button>}
+            : <button className="button button-secondary" type="button" disabled={pending || saving} onClick={restart}>New match</button>)}
         </div>
       </div>}
       {error && <p className="form-error" role="alert">{error}</p>}
@@ -203,30 +209,81 @@ export function ScorePanel({ match, venue, court, editable, canSave = editable, 
   </div>;
 }
 
-export function HostedMatch({ session, courtIndex, match, change, playerId, setUp, startProfile, openProfile }: {
-  session: Session; courtIndex: number; match?: LiveMatch; change: (action: LiveMatchAction) => Promise<unknown>;
+function ManualScoreForm({ match, pending, save, close }: {
+  match: LiveMatch; pending: boolean; save: (entry: ScoreEntry, version: number) => void; close: () => void;
+}) {
+  const draft = () => ({ a: String(match.state.score[0]), b: String(match.state.score[1]), server: match.state.server, turn: match.state.turn, version: match.version });
+  const [initial, setInitial] = useState(draft);
+  const [error, setError] = useState("");
+  const stale = initial.version !== match.version;
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (stale || pending) return;
+    setError("");
+    try {
+      const data = new FormData(event.currentTarget);
+      const score = [Number(data.get("score-a")), Number(data.get("score-b"))];
+      save(readScoreEntry({ score, server: Number(data.get("server")), turn: Number(data.get("turn")) }, match.setup.target), initial.version);
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Check the score."); }
+  }
+
+  return <form key={initial.version} className="form-panel dialog-stack manual-score-form" onSubmit={submit}>
+    <h3>Enter score</h3>
+    <p>Games go to {match.setup.target}, win by two. Entering a winning score finishes the game.</p>
+    <div className="field-pair">
+      <label>Team A points<input name="score-a" type="number" inputMode="numeric" min={0} max={9999} defaultValue={initial.a} required /></label>
+      <label>Team B points<input name="score-b" type="number" inputMode="numeric" min={0} max={9999} defaultValue={initial.b} required /></label>
+    </div>
+    <div className="field-pair">
+      <label>Serving player<select name="server" defaultValue={initial.server}>
+        {match.setup.players.map((name, index) => <option value={index} key={index}>{name}</option>)}
+      </select></label>
+      <label>Server number<select name="turn" defaultValue={initial.turn}>
+        <option value={1}>First server (1)</option><option value={2}>Second server (2)</option>
+      </select></label>
+    </div>
+    {error && <p role="alert" className="form-error">{error}</p>}
+    {stale && <p role="status">The score changed while you were editing. <button type="button" className="text-link"
+      onClick={() => { setInitial(draft()); setError(""); }}>Use latest score</button></p>}
+    <div className="button-row">
+      <button className="button button-primary" disabled={pending || stale}>{pending ? "Saving…" : "Save score"}</button>
+      <button className="button button-secondary" type="button" onClick={close} disabled={pending}>Cancel</button>
+    </div>
+  </form>;
+}
+
+export function HostedMatch({ session, courtIndex, match, assignedScorer, change, playerId, setUp, startProfile, openProfile }: {
+  session: Session; courtIndex: number; match?: LiveMatch; assignedScorer: boolean; change: (action: LiveMatchAction, version?: number) => Promise<unknown>;
   playerId?: string; setUp: () => void; startProfile: () => void; openProfile: () => void;
 }) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
-  const editable = session.owned && !session.endedAt;
+  const [editingMatch, setEditingMatch] = useState<string>();
+  const canManage = session.owned && !session.endedAt;
+  const editable = !session.endedAt && (canManage || assignedScorer);
+  const editing = editable && match && !match.ended && editingMatch === match.id;
 
-  async function mutate(action: LiveMatchAction) {
+  async function mutate(action: LiveMatchAction, version?: number) {
+    if (pending) return;
     setPending(true);
     setError("");
     try {
-      await change(action);
+      await change(action, version);
+      if (action.action === "set-score") setEditingMatch(undefined);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "The match couldn’t be updated.");
     } finally { setPending(false); }
   }
 
   return <div className="dialog-stack">
-    {match ?
-      <ScorePanel match={match} venue={session.venue} court={sessionCourts(session)[courtIndex]} editable={editable} canSave={session.owned}
-        pending={pending} playerId={playerId} action={(action) => void mutate(action)} restart={setUp}
+    {editing ? <ManualScoreForm match={match} pending={pending} close={() => { setEditingMatch(undefined); setError(""); }}
+      save={(entry, version) => void mutate({ action: "set-score", id: match.id, entry }, version)} />
+      : match ?
+      <ScorePanel match={match} venue={session.venue} court={sessionCourts(session)[courtIndex]} editable={editable} canManage={canManage} canSave={session.owned}
+        pending={pending} playerId={playerId} action={(action) => void mutate(action)} restart={setUp} editScore={() => { setEditingMatch(match.id); setError(""); }}
         startProfile={startProfile} openProfile={openProfile} />
-      : editable ? <button className="button button-primary wide" type="button" onClick={setUp}><Play size={17} /> Start match from roster</button>
+      : canManage ? <button className="button button-primary wide" type="button" onClick={setUp}><Play size={17} /> Start match from roster</button>
         : <p>{session.endedAt ? "This session has ended." : "This court is waiting for the host to start a match."}</p>}
     {error && <p className="form-error" role="alert">{error}</p>}
   </div>;

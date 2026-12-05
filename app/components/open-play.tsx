@@ -1,17 +1,18 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { CalendarDays, Clock3, MapPin, Plus, UsersRound, Link2, Minus, Play, Share2, LayoutGrid, Sparkles } from "lucide-react";
+import { CalendarDays, Clock3, MapPin, Plus, UsersRound, Link2, Minus, Share2, LayoutGrid, Sparkles } from "lucide-react";
 import {
   displayDate, googleMaps, jeddahDate, jeddahTime, levels, mapTarget, maxSessionCourts, sessionCourts,
   openPlayPrice, parsePriceHalalas, sessionDateParts, venueQuery, venues, type Session, type SessionAction, type SessionInput, type Venue,
 } from "@/lib/play";
-import { matchStatus, type LiveMatch } from "@/lib/live-matches";
+import type { LiveMatch } from "@/lib/live-matches";
 import { MapPreview } from "./ui";
 import { PlayerPortrait } from "./player-art";
 import { EndSessionButton } from "./end-session";
 import { pointsPerOpenPlay } from "@/lib/leaderboard";
 import type { Player } from "@/lib/players";
+import { CourtBoard } from "./court-board";
 
 export function SessionCard({ session, open, index }: { session: Session; open: () => void; index: number }) {
   const parts = sessionDateParts(session.startsAt);
@@ -146,30 +147,11 @@ export function HostForm({ today, name, profileName, venue, save }: {
   );
 }
 
-function SessionCourts({ session, matches, openCourt }: { session: Session; matches: LiveMatch[]; openCourt: (courtIndex: number, match?: LiveMatch) => void }) {
-  return (
-    <section className="session-courts" aria-labelledby="session-courts-heading">
-      <h3 id="session-courts-heading"><LayoutGrid size={17} /> Courts</h3>
-      <ul>{sessionCourts(session).map((court, index) => {
-        const match = matches.find((item) => item.sessionId === session.id && item.courtIndex === index);
-        const score = match?.state.score;
-        const editable = session.owned && !session.endedAt;
-        const action = editable && !match ? "Start match" : editable && match && matchStatus(match) === "Live" ? "Manage match" : "View score";
-        return <li key={index}>
-          <div><strong>{court}</strong>{score && <span className="court-score"> · {score.join("–")}</span>}</div>
-          {(editable || match) && <button className="button button-soft" type="button" onClick={() => openCourt(index, match)}>
-            <Play size={15} /> {action}<span className="sr-only"> on {court}</span>
-          </button>}
-        </li>;
-      })}</ul>
-    </section>
-  );
-}
-
-export function SessionDetails({ session, player, profileLoading, needsAccount, createProfile, matches, update, openCourt, manage }: {
+export function SessionDetails({ session, player, profileLoading, needsAccount, createProfile, matches, scoresLoading, canScore, update, openCourt, manage }: {
   session: Session; player: Player | null; profileLoading: boolean; needsAccount: boolean; createProfile: () => void;
   update: (action: SessionAction) => Promise<void>;
   openCourt: (courtIndex: number, match?: LiveMatch) => void; matches: LiveMatch[]; manage: () => void;
+  scoresLoading: boolean; canScore: boolean;
 }) {
   const [pending, setPending] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
@@ -217,6 +199,12 @@ export function SessionDetails({ session, player, profileLoading, needsAccount, 
           <div className="session-reward"><small>{session.myJoinPoints ? "Join bonus earned" : "Join bonus"}</small>
             <strong><Sparkles size={17} /> +{session.myJoinPoints || pointsPerOpenPlay} points</strong></div> : null}
       </div>
+      <section className="session-court-board" aria-labelledby="session-courts-heading">
+        <h3 id="session-courts-heading"><LayoutGrid size={17} /> Court board</h3>
+        <CourtBoard courts={sessionCourts(session).map((name, index) => ({ name, match: matches.find((item) => item.sessionId === session.id && item.courtIndex === index) }))}
+          canManage={session.owned && !session.endedAt} canScore={canScore} ended={!!session.endedAt} loading={scoresLoading && !session.sample}
+          open={openCourt} setUp={openCourt} />
+      </section>
       <section className="form-panel session-roster" aria-labelledby="joined-players">
         <h3 id="joined-players"><UsersRound size={18} /> Joined players <small>{roster.length}/{session.capacity}</small></h3>
         {roster.length ? <ul>{roster.map((entry, index) => <li key={index}>
@@ -248,7 +236,6 @@ export function SessionDetails({ session, player, profileLoading, needsAccount, 
         </div>
       ) : <p className="sample-note">{spots === 0 ? "All spots are filled." : "This session has already started."}</p>}
       <MapPreview query={mapQuery} link={session.mapUrl} name={session.venue} />
-      <SessionCourts session={session} matches={matches} openCourt={openCourt} />
     </div>
   );
 }

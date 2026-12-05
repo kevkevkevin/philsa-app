@@ -20,6 +20,8 @@ export type DoublesState = {
   turn: 1 | 2;
   event?: "point" | "second-server" | "side-out";
 };
+export type ScoreEntry = Pick<DoublesState, "score" | "server" | "turn">;
+export type ScoreEvent = Team | ScoreEntry;
 
 export const partner: Record<PlayerIndex, PlayerIndex> = { 0: 1, 1: 0, 2: 3, 3: 2 };
 export const otherTeam: Record<Team, Team> = { 0: 1, 1: 0 };
@@ -75,10 +77,26 @@ export function recordRally(setup: DoublesSetup, state: DoublesState, winner: Te
   return { ...state, server: rightPlayer(setup.start, winner, state.score), turn: 1, event: "side-out" };
 }
 
-export function scoreGame(setup: DoublesSetup, rallies: readonly Team[]): DoublesState {
-  return rallies.reduce((state, winner) => recordRally(setup, state, winner), {
+export function scoreGame(setup: DoublesSetup, events: readonly ScoreEvent[]): DoublesState {
+  return events.reduce<DoublesState>((state, event) => typeof event === "number" ? recordRally(setup, state, event) : event, {
     score: [...setup.start.score], server: setup.start.server, turn: setup.start.turn,
-  } as DoublesState);
+  });
+}
+
+export function readScoreEntry(input: unknown, target: DoublesSetup["target"]): ScoreEntry {
+  const entry = input as Partial<ScoreEntry> | null | undefined;
+  const { score, server, turn } = entry ?? {};
+  if (!Array.isArray(score) || score.length !== 2 || score.some((points) => !Number.isInteger(points) || points < 0 || points > 9999)) {
+    throw new Error("Enter a whole-number score from 0 to 9999 for each team.");
+  }
+  if ((server !== 0 && server !== 1 && server !== 2 && server !== 3) || (turn !== 1 && turn !== 2)) {
+    throw new Error("Choose the serving player and server number.");
+  }
+  const winner = gameWinner(score, target);
+  if (winner !== null && score[winner] !== Math.max(target, score[otherTeam[winner]] + 2)) {
+    throw new Error(`Enter the final score at ${target} points or the first two-point lead after deuce.`);
+  }
+  return { score, server, turn };
 }
 
 export function readSetup(input: unknown): DoublesSetup {

@@ -2,10 +2,11 @@ import type { Database } from "@/db/runtime-types";
 import type { HostedPlay, RosterPlayer } from "./hosted-play";
 import { matchCategory, skillLevels, type PlayerAvatar } from "./players";
 import type { LiveMatch } from "./live-matches";
-import { scoreGame, type DoublesSetup, type Team } from "./side-out";
+import { scoreGame, type DoublesSetup, type ScoreEvent } from "./side-out";
 
 export type HostedRow = {
   id: string; title: string; venue: string; starts_at: string; ended_at: string | null; court: string; courts_json: string; capacity: number; player_count: number;
+  scorer: string | null;
 };
 export type MatchRow = {
   id: string; session_id: string; court_index: number; setup: string; rallies: string; version: number;
@@ -28,13 +29,14 @@ export function hostedPlay(row: HostedRow): HostedPlay {
 
 export function displayMatch(row: MatchRow): LiveMatch {
   const setup = JSON.parse(row.setup) as DoublesSetup;
-  const rallies = JSON.parse(row.rallies) as Team[];
+  const events = JSON.parse(row.rallies) as ScoreEvent[];
   return {
     id: row.id, sessionId: row.session_id, courtIndex: row.court_index,
-    setup, state: scoreGame(setup, rallies), rallyCount: rallies.length,
+    setup, state: scoreGame(setup, events), rallyCount: events.filter((event) => typeof event === "number").length,
     version: row.version, updatedAt: row.updated_at, ended: Boolean(row.ended),
     ranked: Boolean(row.ranked_profiles),
     avatars: row.player_avatars ? JSON.parse(row.player_avatars) : undefined,
+    lastChange: events.length ? typeof events.at(-1) === "number" ? "rally" : "manual-score" : undefined,
   };
 }
 

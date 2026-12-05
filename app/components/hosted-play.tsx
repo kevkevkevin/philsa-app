@@ -8,6 +8,7 @@ import { matchCategory, matchCategoryLabels, skillLevels, type MatchCategory } f
 import { playerTeam, targets, type DoublesSetup, type PlayerIndex } from "@/lib/side-out";
 import { Pickleball, PlayerPortrait } from "./player-art";
 import { EndSessionButton } from "./end-session";
+import { CourtBoard } from "./court-board";
 
 async function hostedRequest<T>(path = "", body?: unknown): Promise<T> {
   const response = await fetch("/api/hosted-play" + path, body ? {
@@ -69,20 +70,19 @@ function Roster({ roster, changing, checkIn, heading }: {
   </section>;
 }
 
-function MatchBuilder({ data, initialCourt, pending, start, score, showRoster }: {
-  data: HostedDashboard; initialCourt?: number; pending: boolean;
+function MatchBuilder({ data, selectedCourt, selectCourt, heading, pending, start, score, showRoster }: {
+  data: HostedDashboard; selectedCourt?: number; selectCourt: (index: number) => void; heading: Ref<HTMLHeadingElement>; pending: boolean;
   start: (court: HostedCourt, roster: RosterPlayer[], setup: Omit<DoublesSetup, "players">) => void;
   score: (court: HostedCourt) => void;
   showRoster: () => void;
 }) {
-  const [selection, setSelection] = useState(initialCourt);
   const [category, setCategory] = useState<MatchCategory | "">("");
   const [manual, setManual] = useState(false);
   const [chosen, setChosen] = useState<string[]>(["", "", "", ""]);
   const [target, setTarget] = useState<DoublesSetup["target"]>(11);
   const [server, setServer] = useState<PlayerIndex>(0);
   const [receiver, setReceiver] = useState<PlayerIndex>(2);
-  const court = data.courts.find((row) => row.index === selection) ?? data.courts.find((row) => row.status !== "Live") ?? data.courts[0];
+  const court = data.courts.find((row) => row.index === selectedCourt) ?? data.courts.find((row) => row.status !== "Live") ?? data.courts[0];
   const players = availablePlayers(data.roster, category);
   const lineup = manual ? chosen.map((id) => players.find((player) => player.id === id)).filter((player) => player !== undefined) : suggestLineup(players);
   const ready = lineup.length === 4;
@@ -95,8 +95,8 @@ function MatchBuilder({ data, initialCourt, pending, start, score, showRoster }:
   }
 
   return <form className="form-panel hosted-builder dialog-stack" onSubmit={submit}>
-    <h2><Pickleball size={22} /> Start a match</h2>
-    <label>Court<select value={court.index} onChange={(event) => setSelection(Number(event.target.value))}>
+    <h2 ref={heading} tabIndex={-1}><Pickleball size={22} /> Start a match</h2>
+    <label>Court<select value={court.index} onChange={(event) => selectCourt(Number(event.target.value))}>
       {data.courts.map((row) => <option key={row.index} value={row.index}>{row.name} · {row.status}</option>)}
     </select></label>
     {free ? <>
@@ -154,19 +154,6 @@ function MatchBuilder({ data, initialCourt, pending, start, score, showRoster }:
   </form>;
 }
 
-function ClosedCourtScores({ courts, viewScore }: { courts: HostedCourt[]; viewScore: (court: HostedCourt) => void }) {
-  return <section className="form-panel session-courts" aria-labelledby="closed-court-scores">
-    <h2 id="closed-court-scores"><Pickleball size={22} /> Court scores</h2>
-    <ul>{courts.map((court) => <li key={court.index}>
-      <div><strong>{court.name}</strong><p className="court-score">{court.status === "Final" ? "Final" : court.score ? "Unfinished" : "No match"}
-        {court.score && ` · ${court.score.join("–")}`}</p></div>
-      {court.score && <button type="button" className="button button-secondary" onClick={() => viewScore(court)}>
-        View score<span className="sr-only"> on {court.name}</span>
-      </button>}
-    </li>)}</ul>
-  </section>;
-}
-
 export function HostedPlayDashboard({ id, initialCourt, back, start, score, end }: {
   id: string; initialCourt?: number; back: () => void;
   start: (play: PlaySummary, court: HostedCourt, lineup: RosterPlayer[], setup: Omit<DoublesSetup, "players">) => Promise<void>;
@@ -178,8 +165,12 @@ export function HostedPlayDashboard({ id, initialCourt, back, start, score, end 
   const [actionError, setActionError] = useState("");
   const [changing, setChanging] = useState<string>();
   const [starting, setStarting] = useState(false);
+  const [assigning, setAssigning] = useState(false);
+  const [selectedCourt, setSelectedCourt] = useState(initialCourt);
   const sequence = useRef(0);
   const rosterHeading = useRef<HTMLHeadingElement>(null);
+  const setupHeading = useRef<HTMLHeadingElement>(null);
+  const ready = !!data && !data.session.endedAt;
 
   const load = useCallback(async () => {
     const request = ++sequence.current;
@@ -195,6 +186,9 @@ export function HostedPlayDashboard({ id, initialCourt, back, start, score, end 
     const timer = window.setInterval(() => { if (!document.hidden) void load(); }, 5000);
     return () => window.clearInterval(timer);
   }, [load]);
+  useEffect(() => {
+    if (ready && initialCourt !== undefined) setupHeading.current?.focus();
+  }, [ready, initialCourt]);
 
   async function checkIn(player: RosterPlayer) {
     setChanging(player.id);
@@ -202,6 +196,14 @@ export function HostedPlayDashboard({ id, initialCourt, back, start, score, end 
     try { await hostedRequest("", { sessionId: id, playerId: player.id, checkedIn: !player.checkedIn }); }
     catch (cause) { setActionError(cause instanceof Error ? cause.message : "Check-in couldn’t be updated."); }
     finally { await load(); setChanging(undefined); }
+  }
+
+  async function assignScorer(playerId: string) {
+    setAssigning(true);
+    setActionError("");
+    try { await hostedRequest("", { action: "assign-scorer", sessionId: id, playerId: playerId || null }); }
+    catch (cause) { setActionError(cause instanceof Error ? cause.message : "Scoring access couldn’t be updated."); }
+    finally { await load(); setAssigning(false); }
   }
 
   async function startMatch(court: HostedCourt, lineup: RosterPlayer[], setup: Omit<DoublesSetup, "players">) {
@@ -219,7 +221,8 @@ export function HostedPlayDashboard({ id, initialCourt, back, start, score, end 
     setData((current) => current && ({
       ...current, session: { ...current.session, endedAt },
       roster: current.roster.map((player) => ({ ...player, playing: false })),
-      courts: current.courts.map((court) => court.status === "Live" ? { ...court, status: "Ended" } : court),
+      courts: current.courts.map((court) => court.status === "Live" && court.match
+        ? { ...court, status: "Ended", match: { ...court.match, ended: true } } : court),
     }));
     await load();
   }
@@ -235,15 +238,28 @@ export function HostedPlayDashboard({ id, initialCourt, back, start, score, end 
     {!data && !error && <p role="status">Loading the host dashboard…</p>}
     {data && <>
       {data.session.endedAt ? <p className="session-ended-note" role="status">Session ended {displayDate(data.session.endedAt)} at {jeddahTime(data.session.endedAt)}.</p>
-        : <EndSessionButton end={finish} disabled={starting || Boolean(changing)} />}
+        : <EndSessionButton end={finish} disabled={starting || assigning || Boolean(changing)} />}
       <div className="hosted-summary">
         <div><strong>{data.roster.length}/{data.session.capacity}</strong><span>Registered</span></div>
         <div><strong>{data.roster.filter((player) => player.checkedIn).length}</strong><span>Checked in</span></div>
         <div><strong>{data.games}</strong><span>Completed games</span></div>
       </div>
+      <section className="hosted-court-board" aria-labelledby="hosted-courts-heading">
+        <h2 id="hosted-courts-heading"><Pickleball size={24} /> Court board</h2>
+        <CourtBoard courts={data.courts} canManage={ready} canScore={ready} ended={!!data.session.endedAt}
+          open={(index) => score(data.session, data.courts[index])}
+          setUp={(index) => { setSelectedCourt(index); setupHeading.current?.focus(); }} />
+      </section>
+      {ready && <section className="form-panel scorer-assignment">
+        <label>Session scorer<select value={data.scorerId ?? ""} onChange={(event) => void assignScorer(event.target.value)}
+          disabled={assigning} aria-describedby="scorer-help">
+          <option value="">Host only</option>
+          {data.roster.filter((player) => !player.host).map((player) => <option key={player.id} value={player.id}>{player.label}</option>)}
+        </select></label>
+        <p id="scorer-help" role={assigning ? "status" : undefined}>{assigning ? "Updating scoring access…" : "Choose a registered player to help keep score on any court."}</p>
+      </section>}
       <div className="hosted-grid">
-        {data.session.endedAt ? <ClosedCourtScores courts={data.courts} viewScore={(court) => score(data.session, court)} />
-          : <MatchBuilder data={data} initialCourt={initialCourt} pending={starting}
+        {ready && <MatchBuilder data={data} selectedCourt={selectedCourt} selectCourt={setSelectedCourt} heading={setupHeading} pending={starting}
             start={(court, lineup, setup) => void startMatch(court, lineup, setup)} score={(court) => score(data.session, court)}
             showRoster={() => rosterHeading.current?.focus()} />}
         <Roster roster={data.roster} heading={rosterHeading} changing={changing} checkIn={data.session.endedAt ? undefined : (player) => void checkIn(player)} />

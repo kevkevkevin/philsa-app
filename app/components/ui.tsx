@@ -4,8 +4,8 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { CalendarDays, MapPin, Phone, X, ExternalLink, MessageCircle } from "lucide-react";
 import { googleMaps, venueQuery, type Venue } from "@/lib/play";
 
-export function Dialog({ title, description, children, onClose }: {
-  title: string; description?: string; children: ReactNode; onClose: () => void;
+export function Dialog({ title, description, children, onClose, scorekeeper = false }: {
+  title: string; description?: string; children: ReactNode; onClose: () => void; scorekeeper?: boolean;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -15,7 +15,7 @@ export function Dialog({ title, description, children, onClose }: {
   }, []);
 
   return (
-    <dialog ref={dialog} className="dialog" aria-labelledby="dialog-title"
+    <dialog ref={dialog} className={`dialog${scorekeeper ? " scorekeeper-dialog" : ""}`} aria-labelledby="dialog-title"
       onCancel={(event) => { event.preventDefault(); onClose(); }}
       onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}>
       <div className="dialog-inner">

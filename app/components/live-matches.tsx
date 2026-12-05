@@ -1,12 +1,13 @@
 "use client";
 
 import { Activity, MapPin, Play } from "lucide-react";
-import { matchStatus, type LiveMatch } from "@/lib/live-matches";
+import type { LiveMatch } from "@/lib/live-matches";
 import { displayDate, jeddahTime, sessionCourts, type Session } from "@/lib/play";
-import { positions } from "@/lib/side-out";
+import { CourtBoard } from "./court-board";
 
-export function LiveMatchBoard({ sessions, matches, location, selectLocation, loading, error, refresh, open, practice }: {
+export function LiveMatchBoard({ sessions, matches, scoringSessions, location, selectLocation, loading, error, refresh, open, practice }: {
   sessions: Session[]; matches: LiveMatch[]; location: string; selectLocation: (name: string) => void;
+  scoringSessions: string[];
   loading: boolean; error: string; refresh: () => void; open: (session: Session, index: number, match?: LiveMatch) => void; practice: () => void;
 }) {
   const locations = [...new Set(sessions.map((session) => session.venue))].sort((a, b) => a.localeCompare(b));
@@ -32,30 +33,10 @@ export function LiveMatchBoard({ sessions, matches, location, selectLocation, lo
         <div className="live-session-heading"><div>
           <h2 id={`live-${session.id}`}>{session.venue}</h2>
           <p>{session.title} · {displayDate(session.startsAt)} · {jeddahTime(session.startsAt)}</p>
-        </div>{session.owned && <span className="level-pill level-0">You’re hosting</span>}</div>
-        <div className="live-court-grid">
-          {sessionCourts(session).map((court, index) => {
-            const match = matchByCourt.get(`${session.id}:${index}`);
-            const stage = match ? matchStatus(match) : "Ready";
-            const call = match && stage === "Live" ? positions(match.setup, match.state) : null;
-            return <article className="live-court" key={index} aria-label={court}>
-              <div className="live-court-heading"><h3>{court}</h3><span className={`court-status status-${stage.toLowerCase()}`}>{stage}</span></div>
-              {match ? <>
-                <div className="court-card-teams">
-                  <div><strong>Team A</strong><span>{match.setup.players.slice(0, 2).join(" & ")}</span></div>
-                  <strong className="court-card-point" aria-label={`Team A score ${match.state.score[0]}`}>{match.state.score[0]}</strong>
-                  <div><strong>Team B</strong><span>{match.setup.players.slice(2).join(" & ")}</span></div>
-                  <strong className="court-card-point" aria-label={`Team B score ${match.state.score[1]}`}>{match.state.score[1]}</strong>
-                </div>
-                {call && <p className="court-card-serve">{call.call} · {match.setup.players[match.state.server]} serving</p>}
-              </> : <p className="court-card-serve">{loading ? "Checking for a score…" : "Waiting for the host to start"}</p>}
-              {(match || session.owned) && <button className={`button ${session.owned ? "button-soft" : "button-secondary"} wide`} type="button"
-                disabled={!match && loading} onClick={() => open(session, index, match)}>
-                {session.owned && !match ? "Start match" : session.owned && stage === "Live" ? "Manage match" : "View score"}<span className="sr-only"> on {court}</span>
-              </button>}
-            </article>;
-          })}
-        </div>
+        </div>{(session.owned || scoringSessions.includes(session.id)) && <span className="level-pill level-0">{session.owned ? "You’re hosting" : "You’re scoring"}</span>}</div>
+        <CourtBoard courts={sessionCourts(session).map((name, index) => ({ name, match: matchByCourt.get(`${session.id}:${index}`) }))}
+          canManage={session.owned} canScore={session.owned || scoringSessions.includes(session.id)} loading={loading}
+          open={(index, match) => open(session, index, match)} setUp={(index) => open(session, index)} />
       </section>
     ))}
   </section>;

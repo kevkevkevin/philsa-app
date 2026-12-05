@@ -1,5 +1,5 @@
 import { maxSessionCourts } from "./play";
-import { gameWinner, type DoublesSetup, type DoublesState, type Team } from "./side-out";
+import { gameWinner, type DoublesSetup, type DoublesState, type ScoreEntry, type Team } from "./side-out";
 
 export const liveWindow = 12 * 60 * 60 * 1000;
 
@@ -15,11 +15,13 @@ export type LiveMatch = {
   ended: boolean;
   ranked?: boolean;
   avatars?: (string | null)[];
+  lastChange?: "rally" | "manual-score";
 };
 
 export type LiveMatchAction =
   | { action: "start"; id: string; setup: Omit<DoublesSetup, "players">; rosterIds: string[] }
   | { action: "rally"; id: string; winner: Team }
+  | { action: "set-score"; id: string; entry: ScoreEntry }
   | { action: "undo" | "end"; id: string };
 
 export function matchStatus(match: LiveMatch) {

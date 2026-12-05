@@ -39,6 +39,7 @@ type Overlay = { type: "host"; venue?: Venue } | { type: "court"; venue: Venue }
 type InstallEvent = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> };
 type MatchSelection = { sessionId: string; courtIndex: number };
 type HostedSelection = { sessionId: string; courtIndex?: number };
+type CourtReturn = "hosted" | "session";
 
 const nameKey = "philsa.name.v1";
 const samplesKey = "philsa.samples.v1";
@@ -130,10 +131,11 @@ export function Philsa({ today }: { today: string }) {
   const [signingOut, setSigningOut] = useState(false);
   const [scoreRevision, setScoreRevision] = useState(0);
   const [matchSelection, setMatchSelection] = useState<MatchSelection>();
+  const [courtReturn, setCourtReturn] = useState<CourtReturn>();
   const [matchLocation, setMatchLocation] = useState("");
   const [practice, setPractice] = useState(false);
   const live = useLiveMatches(view === "match" || overlay?.type === "session",
-    overlay?.type === "session" && !overlay.id.startsWith("sample-") ? overlay.id : matchSelection?.sessionId);
+    overlay?.type === "session" && !overlay.id.startsWith("sample-") ? overlay.id : matchSelection?.sessionId, playerData.player?.id);
   const [installPrompt, setInstallPrompt] = useState<InstallEvent | null>(null);
   const [installed, setInstalled] = useState(false);
   const firstRequest = useRef<Promise<Session[] | null> | null>(null);
@@ -164,6 +166,7 @@ export function Philsa({ today }: { today: string }) {
   useEffect(() => {
     function syncRoute() {
       const hash = window.location.hash.slice(1);
+      setCourtReturn(undefined);
       if (hash.startsWith("session=")) {
         setOverlay({ type: "session", id: hash.slice(8) });
       } else if (hash === "hosted" || hash.startsWith("hosted=")) {
@@ -272,16 +275,17 @@ export function Philsa({ today }: { today: string }) {
     setOverlay(null);
   }
 
-  function openCourtScore(session: Pick<Session, "id" | "venue">, courtIndex: number) {
+  function openCourtScore(session: Pick<Session, "id" | "venue">, courtIndex: number, backTo?: CourtReturn) {
     const selected = { sessionId: session.id, courtIndex };
     setMatchSelection(selected);
     setMatchLocation(session.venue);
+    setCourtReturn(backTo);
     go("match", matchHash(selected));
   }
 
-  function openSessionCourt(session: Session, courtIndex: number, match?: LiveMatch) {
+  function openSessionCourt(session: Session, courtIndex: number, match?: LiveMatch, backTo?: CourtReturn) {
     if (session.owned && !session.endedAt && !match) manageHosted(session.id, courtIndex);
-    else openCourtScore(session, courtIndex);
+    else openCourtScore(session, courtIndex, backTo);
   }
 
   function hostedList() {
@@ -300,15 +304,21 @@ export function Philsa({ today }: { today: string }) {
       action: "start", id: crypto.randomUUID(), rosterIds: lineup.map((player) => player.id), setup,
     });
     await refresh();
-    openCourtScore(play, court.index);
+    openCourtScore(play, court.index, "hosted");
   }
 
   async function scoreHostedMatch(play: PlaySummary, court: HostedCourt) {
     await refresh();
-    openCourtScore(play, court.index);
+    openCourtScore(play, court.index, "hosted");
   }
 
   function closeMatch() {
+    if (matchSession && courtReturn === "hosted") { manageHosted(matchSession.id); return; }
+    if (matchSession && courtReturn === "session") {
+      go("open-play");
+      openSession(matchSession.id);
+      return;
+    }
     if (matchSession) setMatchLocation(matchSession.venue);
     setMatchSelection(undefined);
     if (view === "match") window.history.replaceState(null, "", "#match");
@@ -530,7 +540,7 @@ export function Philsa({ today }: { today: string }) {
           {view === "courts" && <CourtDirectory open={(venue) => setOverlay({ type: "court", venue })} />}
           {view === "match" && (practice ? <PracticeScorekeeper back={() => go("match")} playerId={player?.id}
             startProfile={() => startOnboarding()} openProfile={() => go("profile")} />
-            : <LiveMatchBoard sessions={openSessions} matches={live.matches} location={location} selectLocation={setMatchLocation}
+            : <LiveMatchBoard sessions={openSessions} matches={live.matches} scoringSessions={live.scoringSessions} location={location} selectLocation={setMatchLocation}
               loading={loading || live.loading} error={loadError || live.error}
               refresh={() => { void refresh(); void live.refresh(); }} open={openSessionCourt} practice={() => go("match", "#practice")} />)}
           {view === "clubs" && <ClubDirectory clubs={clubs} player={player} error={playerData.clubError} retry={() => void playerData.reloadClubs()}
@@ -558,18 +568,20 @@ export function Philsa({ today }: { today: string }) {
       {overlay?.type === "court" && <Dialog key="court" title={overlay.venue.name} description={overlay.venue.type} onClose={close}><VenueDetails venue={overlay.venue} host={() => requestHost(overlay.venue)} /></Dialog>}
       {overlay?.type === "session" && <Dialog key={overlay.id} title={activeSession?.title || "Open play"} onClose={close}>
         {activeSession ? <SessionDetails session={activeSession} player={player} profileLoading={playerLoading} needsAccount={authEnabled && !signedIn}
-          createProfile={() => startOnboarding({ returnSessionId: activeSession.id })} matches={live.matches} update={(action) => update(activeSession, action)}
-          openCourt={(index, match) => openSessionCourt(activeSession, index, match)} manage={() => manageHosted(activeSession.id)} />
+          createProfile={() => startOnboarding({ returnSessionId: activeSession.id })} matches={live.matches} scoresLoading={live.loading} update={(action) => update(activeSession, action)}
+          canScore={!activeSession.endedAt && (activeSession.owned || live.scoringSessions.includes(activeSession.id))}
+          openCourt={(index, match) => openSessionCourt(activeSession, index, match, "session")} manage={() => manageHosted(activeSession.id)} />
           : <div className="dialog-stack"><p>{loading ? "Loading session…" : loadError || "This session is no longer listed."}</p>
             {!loading && loadError && <button className="button button-secondary" type="button" onClick={() => void refresh()}>Try again</button>}</div>}
       </Dialog>}
       {view === "match" && !practice && !overlay && matchSelection && matchSession && <Dialog key={`match:${matchSession.id}:${matchCourtIndex}`}
-        title={sessionCourts(matchSession)[matchCourtIndex]} description={matchSession.venue} onClose={closeMatch}>
+        title={sessionCourts(matchSession)[matchCourtIndex]} description={matchSession.venue} onClose={closeMatch} scorekeeper>
         {matchSession.owned && activeMatch && <button className="text-link hosted-match-return" type="button" onClick={() => manageHosted(matchSession.id)}>Host dashboard</button>}
         {live.loading ? <p role="status">Loading the court score…</p> : <HostedMatch
           session={matchSession} courtIndex={matchCourtIndex} match={activeMatch} playerId={player?.id}
+          assignedScorer={live.scoringSessions.includes(matchSession.id)}
           setUp={() => manageHosted(matchSession.id, matchCourtIndex)}
-          change={(action) => live.change(matchSession.id, matchCourtIndex, activeMatch?.version ?? 0, action)}
+          change={(action, version) => live.change(matchSession.id, matchCourtIndex, version ?? activeMatch?.version ?? 0, action)}
           startProfile={() => startOnboarding()} openProfile={() => go("profile")} />}
       </Dialog>}
       {overlay?.type === "account" && <Dialog key={overlay.mode} title={overlay.mode === "signup" ? "Sign up for PHILSA" : "Log in to PHILSA"} onClose={close}>

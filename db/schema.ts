@@ -1,4 +1,4 @@
-import { index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+import { foreignKey, index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
 export const sessions = sqliteTable("play_sessions", {
   id: text().primaryKey().notNull(),
@@ -31,6 +31,14 @@ export const registrations = sqliteTable("play_registrations", {
   index("play_registrations_player_idx").on(table.player),
   index("play_registrations_linked_profile_idx").on(table.linkedProfileId),
   uniqueIndex("play_registrations_session_linked_idx").on(table.sessionId, table.linkedProfileId),
+]);
+
+export const sessionScorers = sqliteTable("play_session_scorers", {
+  sessionId: text("session_id").primaryKey().notNull(),
+  player: text().notNull(),
+}, (table) => [
+  foreignKey({ columns: [table.sessionId, table.player], foreignColumns: [registrations.sessionId, registrations.player] }).onDelete("cascade"),
+  index("play_session_scorers_player_idx").on(table.player),
 ]);
 
 export const linkedProfiles = sqliteTable("philsa_linked_profiles", {

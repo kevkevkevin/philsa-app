@@ -141,7 +141,7 @@ export async function POST(request: Request) {
       catch (error) { return fail(error instanceof Error ? error.message : "Check the match result.", 400); }
       await db.prepare(`
         INSERT INTO philsa_guest_match_history (player_key, id, result, played_at) VALUES (?, ?, ?, ?)
-        ON CONFLICT(player_key, id) DO NOTHING
+        ON CONFLICT(player_key, id) DO UPDATE SET result = excluded.result, played_at = excluded.played_at
       `).bind(key, match.id, JSON.stringify(match), new Date(match.played_at).toISOString()).run();
       return Response.json({ saved: true }, { headers });
     }

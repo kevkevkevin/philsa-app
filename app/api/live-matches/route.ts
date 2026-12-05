@@ -4,14 +4,18 @@ import { isAppJson, uuidPattern } from "@/lib/guest";
 import { courtIndexValid, liveWindow, matchStatus, type LiveMatch } from "@/lib/live-matches";
 import { rosterIdPattern } from "@/lib/hosted-play";
 import { courtNames, displayMatch, registeredPlayers, type MatchRow } from "@/lib/hosted-storage";
-import { gameWinner, readSetup, scoreGame, type DoublesSetup, type Team } from "@/lib/side-out";
+import { gameWinner, readScoreEntry, readSetup, scoreGame, type DoublesSetup, type ScoreEvent } from "@/lib/side-out";
 
 export const dynamic = "force-dynamic";
 
-type SessionRow = { owner: string; courts_json: string; court: string; ended_at: string | null };
+type SessionRow = { owner: string; courts_json: string; court: string; ended_at: string | null; scorer: number };
 
 const headers = { "Cache-Control": "no-store" };
 const fail = (error: string, status: number) => Response.json({ error }, { status, headers });
+const scorerForSession = `EXISTS (
+  SELECT 1 FROM play_session_scorers sc JOIN play_registrations r ON r.session_id = sc.session_id AND r.player = sc.player
+  WHERE sc.session_id = s.id AND sc.player = ?
+)`;
 
 export async function GET(request: Request) {
   const db = getDatabase();
@@ -19,11 +23,15 @@ export async function GET(request: Request) {
   const sessionId = new URL(request.url).searchParams.get("session");
   if (sessionId && !uuidPattern.test(sessionId)) return fail("Open play could not be found.", 404);
   try {
-    const { results } = await db.prepare(`
+    const [{ results }, { key }] = await Promise.all([db.prepare(`
       SELECT * FROM play_court_matches WHERE updated_at >= ? OR session_id = ?
       ORDER BY session_id = ? DESC, updated_at DESC LIMIT 600
-    `).bind(new Date(Date.now() - liveWindow).toISOString(), sessionId ?? "", sessionId ?? "").all<MatchRow>();
-    return Response.json({ matches: results.map(displayMatch) }, { headers });
+    `).bind(new Date(Date.now() - liveWindow).toISOString(), sessionId ?? "", sessionId ?? "").all<MatchRow>(), sessionPlayer(db, request)]);
+    const scoring = key ? await db.prepare(`SELECT sc.session_id AS id FROM play_session_scorers sc
+      JOIN play_registrations r ON r.session_id = sc.session_id AND r.player = sc.player
+      JOIN play_sessions s ON s.id = sc.session_id WHERE sc.player = ? AND s.ended_at IS NULL
+    `).bind(key).all<{ id: string }>() : null;
+    return Response.json({ matches: results.map(displayMatch), scoringSessions: scoring?.results.map(({ id }) => id) ?? [] }, { headers });
   } catch (error) {
     console.error("Failed to load live scores", error);
     return fail("Live scores could not be loaded.", 503);
@@ -34,9 +42,6 @@ export async function POST(request: Request) {
   if (!isAppJson(request)) return fail("Invalid request.", 403);
   const db = getDatabase();
   if (!db) return fail("Live scoring is unavailable.", 503);
-  const { key } = await sessionPlayer(db, request);
-  if (!key) return fail("Only the open-play host can score this match.", 403);
-
   const body = await request.json().catch(() => null) as Record<string, unknown> | null;
   if (!body || typeof body.sessionId !== "string" || !uuidPattern.test(body.sessionId) ||
       typeof body.id !== "string" || !uuidPattern.test(body.id) || !courtIndexValid(body.courtIndex) ||
@@ -44,10 +49,16 @@ export async function POST(request: Request) {
     return fail("Invalid match request.", 400);
   }
   const { action, sessionId, courtIndex, id, version } = body;
+  const scoring = action === "rally" || action === "undo" || action === "set-score";
+  if (!scoring && action !== "start" && action !== "end") return fail("Invalid match action.", 400);
   try {
-    const session = await db.prepare("SELECT owner, courts_json, court, ended_at FROM play_sessions WHERE id = ?").bind(sessionId).first<SessionRow>();
+    const { key } = await sessionPlayer(db, request);
+    const denied = scoring ? "Only the host or assigned scorer can change the score." : "Only the host can start or end a match.";
+    if (!key) return fail(denied, 403);
+    const session = await db.prepare(`SELECT owner, courts_json, court, ended_at, ${scorerForSession} AS scorer
+      FROM play_sessions s WHERE id = ?`).bind(key, sessionId).first<SessionRow>();
     if (!session) return fail("Open play could not be found.", 404);
-    if (session.owner !== key) return fail("Only the open-play host can score this match.", 403);
+    if (session.owner !== key && !(scoring && session.scorer)) return fail(denied, 403);
     if (session.ended_at) return fail("This open play has ended.", 409);
     if (courtIndex >= courtNames(session).length) return fail("This court is unavailable.", 404);
 
@@ -60,7 +71,7 @@ export async function POST(request: Request) {
     }
 
     let setup: DoublesSetup;
-    let rallies: Team[] = [];
+    let events: ScoreEvent[] = [];
     let ended = false;
     let rosterIds = row?.roster_ids ?? null;
     let rankedProfiles = row?.ranked_profiles ?? null;
@@ -88,28 +99,40 @@ export async function POST(request: Request) {
     } else {
       if (!row || !current || current.ended) return fail("There is no active match on this court.", 409);
       setup = current.setup;
-      rallies = JSON.parse(row.rallies) as Team[];
+      events = JSON.parse(row.rallies) as ScoreEvent[];
       if (action === "rally") {
         if (body.winner !== 0 && body.winner !== 1) return fail("Select a team to record the rally.", 400);
-        if (matchStatus(current) !== "Live" || rallies.length >= 10000) return fail("This match is complete.", 409);
-        rallies.push(body.winner);
+        if (matchStatus(current) !== "Live") return fail("This match is complete.", 409);
+        if (events.length >= 10000) return fail("This match has reached its score entry limit.", 409);
+        events.push(body.winner);
+      } else if (action === "set-score") {
+        if (events.length >= 10000) return fail("This match has reached its score entry limit.", 409);
+        try {
+          const entry = readScoreEntry(body.entry, setup.target);
+          const { score, server, turn } = current.state;
+          if (score[0] === entry.score[0] && score[1] === entry.score[1] && server === entry.server && turn === entry.turn) {
+            return Response.json({ match: current }, { headers });
+          }
+          events.push(entry);
+        } catch (error) { return fail(error instanceof Error ? error.message : "Check the score.", 400); }
       } else if (action === "undo") {
-        if (!rallies.length) return fail("There are no rallies to undo.", 409);
-        rallies.pop();
+        if (!events.length) return fail("There are no score changes to undo.", 409);
+        events.pop();
       } else if (action === "end") ended = true;
-      else return fail("Invalid match action.", 400);
     }
 
     const nextVersion = version + 1;
     const updatedAt = new Date().toISOString();
     const mutationId = crypto.randomUUID();
-    const state = scoreGame(setup, rallies);
+    const state = scoreGame(setup, events);
     const winner = gameWinner(state.score, setup.target);
     const completed = winner !== null;
+    const reopening = Boolean(current && matchStatus(current) === "Final" && !completed && !ended);
     const changes = [db.prepare(`
       INSERT INTO play_court_matches (session_id, court_index, id, setup, rallies, version, updated_at, ended, completed, roster_ids, mutation_id,
         ranked_profiles, player_avatars)
-      SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? FROM play_sessions WHERE id = ? AND owner = ? AND ended_at IS NULL
+      SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? FROM play_sessions s WHERE s.id = ? AND s.ended_at IS NULL
+      AND (s.owner = ? OR (? = 1 AND ${scorerForSession}))
       AND (? = 0 OR 4 = (
         SELECT count(*) FROM play_registrations WHERE session_id = ? AND checked_in_at IS NOT NULL AND player IN (SELECT value FROM json_each(?))
       ))
@@ -128,9 +151,9 @@ export async function POST(request: Request) {
         ranked_profiles = excluded.ranked_profiles, player_avatars = excluded.player_avatars
       WHERE play_court_matches.version = ?
       RETURNING *
-    `).bind(sessionId, courtIndex, id, JSON.stringify(setup), JSON.stringify(rallies),
-      nextVersion, updatedAt, Number(ended), Number(completed), rosterIds, mutationId, rankedProfiles, playerAvatars, sessionId, key,
-      checkedInKeys.length, sessionId, JSON.stringify(checkedInKeys), Number(action === "start"), rosterIds, sessionId, courtIndex,
+    `).bind(sessionId, courtIndex, id, JSON.stringify(setup), JSON.stringify(events),
+      nextVersion, updatedAt, Number(ended), Number(completed), rosterIds, mutationId, rankedProfiles, playerAvatars, sessionId, key, Number(scoring), key,
+      checkedInKeys.length, sessionId, JSON.stringify(checkedInKeys), Number(action === "start" || reopening), rosterIds, sessionId, courtIndex,
       Number(action === "start"), sessionId, id, courtIndex, sessionId, id, version)];
     const verifiedWrite = "EXISTS (SELECT 1 FROM play_court_matches WHERE session_id = ? AND court_index = ? AND mutation_id = ?)";
     function saveFinished(matchId: string, players: string[], ids: string | null, score: LiveMatch["state"]["score"], at: string) {
@@ -164,7 +187,7 @@ export async function POST(request: Request) {
     }
     const [write] = await db.batch<MatchRow>(changes);
     const nextRow = write.results[0];
-    if (!nextRow) return fail("This court or lineup changed. Refresh and choose players who are checked in and off court.", 409);
+    if (!nextRow) return fail("The court, lineup, or scoring access changed. Review the latest court and try again.", 409);
     return Response.json({ match: displayMatch(nextRow) }, { headers });
   } catch (error) {
     console.error("Failed to update a court match", error);
