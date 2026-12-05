@@ -1,0 +1,1 @@
+ALTER TABLE `play_sessions` ADD `ended_at` text;

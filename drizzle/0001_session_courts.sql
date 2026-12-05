@@ -1,0 +1,1 @@
+ALTER TABLE `play_sessions` ADD `courts_json` text DEFAULT '[]' NOT NULL;

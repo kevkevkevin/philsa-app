@@ -1,0 +1,566 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  CalendarDays, Check, CircleDot, House, MapPin, Map, Search, Smartphone, UsersRound, UserRound, Play, Phone, List, Trophy,
+} from "lucide-react";
+import { googleMaps, sampleSessions, sessionCourts, venueQuery, venues, type Session, type SessionAction, type SessionInput, type Venue } from "@/lib/play";
+import { Dialog, MapPreview, VenueDetails } from "./ui";
+import { HostForm, SessionCard, SessionDetails } from "./open-play";
+import { HostedMatch, PracticeScorekeeper } from "./match";
+import { LiveMatchBoard } from "./live-matches";
+import { useLiveMatches } from "@/hooks/use-live-matches";
+import { ClubDirectory, ClubForm, ClubProfile, Onboarding, PlayerProfile, ProfileEditor } from "./players";
+import { HostedPlayDashboard, HostedPlayList } from "./hosted-play";
+import { Leaderboard, RankingCard } from "./leaderboard";
+import { Pickleball, PlayerPortrait } from "./player-art";
+import { usePlayerData } from "@/hooks/use-player-data";
+import type { Club, PlayerFields } from "@/lib/players";
+import type { HostedCourt, HostedPlay as PlaySummary, RosterPlayer } from "@/lib/hosted-play";
+import type { DoublesSetup } from "@/lib/side-out";
+
+const navigation = [
+  { id: "home", name: "Clubhouse", mobile: "Home", icon: House },
+  { id: "open-play", name: "Open play", mobile: "Open play", icon: CalendarDays },
+  { id: "courts", name: "Find courts", mobile: "Courts", icon: MapPin },
+  { id: "match", name: "Live scores", mobile: "Match", icon: CircleDot },
+  { id: "clubs", name: "Clubs", mobile: "Clubs", icon: UsersRound },
+  { id: "leaderboard", name: "Leaderboard", mobile: "Ranks", icon: Trophy },
+  { id: "profile", name: "My profile", mobile: "Profile", icon: UserRound },
+] as const;
+const mobileNavigation = navigation.filter((item) => item.id !== "profile");
+type View = (typeof navigation)[number]["id"];
+type Overlay = { type: "host"; venue?: Venue } | { type: "court"; venue: Venue } | { type: "session"; id: string }
+  | { type: "onboarding"; registerNext?: boolean; club?: Club; returnSessionId?: string } | { type: "edit-profile" } | { type: "guest-name" }
+  | { type: "register-club" } | { type: "club-profile"; id: string } | { type: "install" };
+type InstallEvent = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> };
+type MatchSelection = { sessionId: string; courtIndex: number };
+
+const nameKey = "philsa.name.v1";
+const samplesKey = "philsa.samples.v1";
+const onboardingKey = "philsa.onboarding.seen.v1";
+
+function matchHash(selection: MatchSelection) {
+  return `#match=${encodeURIComponent(selection.sessionId)}&court=${selection.courtIndex + 1}`;
+}
+
+function Brand({ home }: { home: () => void }) {
+  return (
+    <button className="brand" type="button" onClick={home} aria-label="PHILSA Racquet Club home">
+      <img src="/images/philsa-mark.png" width="44" height="44" alt="" /><span><strong>PHILSA</strong><small>Racquet Club</small></span>
+    </button>
+  );
+}
+
+function CourtStrip({ open }: { open: (venue: Venue) => void }) {
+  return (
+    <div className="court-strip">
+      <div className="court-image">
+        <img src="/images/jeddah-court.jpg" alt="" width={900} height={600} />
+        <span><MapPin size={14} /> JEDDAH, KSA</span>
+      </div>
+      <div className="court-list">
+        {venues.map((venue, index) => (
+          <button className="court-row" type="button" key={venue.id} onClick={() => open(venue)}>
+            <span className={`mini-icon mini-${index}`}><MapPin size={18} /></span>
+            <span><strong>{venue.name}</strong><small>{venue.neighborhood}</small></span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function CourtDirectory({ open }: { open: (venue: Venue) => void }) {
+  const [search, setSearch] = useState("");
+  const [map, setMap] = useState(false);
+  const [selected, setSelected] = useState(venues[0].id);
+  const filtered = venues.filter((venue) => `${venue.name} ${venue.neighborhood} ${venue.address}`.toLowerCase().includes(search.trim().toLowerCase()));
+  const location = filtered.find((venue) => venue.id === selected) || filtered[0];
+
+  return (
+    <section className="screen">
+      <header className="screen-heading"><div><p className="section-kicker"><MapPin size={17} /> JEDDAH, SAUDI ARABIA</p><h1>Find a court</h1><p>Get directions and contact venues for available times.</p></div></header>
+      <div className="filter-bar">
+        <label className="search-box"><Search size={19} /><input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search a venue or neighborhood" aria-label="Search courts" /></label>
+        <div className="tabs" aria-label="Court view"><button className="tab" type="button" aria-pressed={!map} onClick={() => setMap(false)}><List size={17} /> List</button><button className="tab" type="button" aria-pressed={map} onClick={() => setMap(true)}><Map size={17} /> Map</button></div>
+      </div>
+      {map && location && <div className="form-panel directory-map">
+        <label>Court on map<select value={location.id} onChange={(event) => setSelected(event.target.value)}>{filtered.map((venue) => <option key={venue.id} value={venue.id}>{venue.name}</option>)}</select></label>
+        <MapPreview key={location.id} query={venueQuery(location)} link={googleMaps(venueQuery(location))} name={location.name} />
+      </div>}
+      <div className="directory-grid">
+        {filtered.map((venue, index) => (
+          <article className="directory-card" key={venue.id}>
+            <div className={`directory-art directory-${index % 2}`} aria-hidden="true"><div className="art-lines" /><span><MapPin size={27} /></span></div>
+            <div className="directory-content">
+              <span className="level-pill level-0">{venue.type}</span>
+              <h2>{venue.name}</h2>
+              <p><MapPin size={16} /> {venue.neighborhood}, Jeddah</p>
+              <div className="button-row">
+                <button className="button button-primary" type="button" onClick={() => open(venue)}>Court details</button>
+                <a className="button button-secondary" href={`tel:${venue.telephone}`}><Phone size={16} /> Call venue</a>
+              </div>
+            </div>
+          </article>
+        ))}
+      </div>
+      {!filtered.length && <div className="empty"><MapPin size={26} /><h3>No courts found</h3><p>Try searching for another venue or neighborhood.</p></div>}
+      <div className="community-link"><span className="mini-icon"><UsersRound size={20} /></span><div><strong>Jeddah Pickleball Community</strong><p>Browse sessions from a local organizer.</p></div><a className="text-link" href="https://www.picktime.com/home/jeddahdinkers" target="_blank" rel="noopener noreferrer">View listings</a></div>
+    </section>
+  );
+}
+
+export function Philsa({ today }: { today: string }) {
+  const playerData = usePlayerData();
+  const [view, setView] = useState<View>("home");
+  const [overlay, setOverlay] = useState<Overlay | null>(null);
+  const [sessions, setSessions] = useState<Session[]>([]);
+  const [samples, setSamples] = useState(() => sampleSessions(today));
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const [name, setName] = useState("");
+  const [filter, setFilter] = useState("upcoming");
+  const [hostedId, setHostedId] = useState<string>();
+  const [notice, setNotice] = useState("");
+  const [scoreRevision, setScoreRevision] = useState(0);
+  const [matchSelection, setMatchSelection] = useState<MatchSelection>();
+  const [matchLocation, setMatchLocation] = useState("");
+  const [practice, setPractice] = useState(false);
+  const live = useLiveMatches(view === "match" || overlay?.type === "session",
+    overlay?.type === "session" && !overlay.id.startsWith("sample-") ? overlay.id : matchSelection?.sessionId);
+  const [installPrompt, setInstallPrompt] = useState<InstallEvent | null>(null);
+  const [installed, setInstalled] = useState(false);
+  const firstRequest = useRef<Promise<Session[] | null> | null>(null);
+  const lastRequest = useRef(0);
+  const checkedOnboarding = useRef(false);
+  const { player, clubs, loading: playerLoading, canCreateProfile, profileError } = playerData;
+  const displayName = player?.display_name ?? name;
+
+  const refresh = useCallback(async () => {
+    const request = ++lastRequest.current;
+    try {
+      const response = await fetch("/api/sessions", { cache: "no-store" });
+      const data = await response.json() as { sessions?: Session[]; error?: string };
+      if (!response.ok || !data.sessions) throw new Error(data.error || "Sessions could not be loaded.");
+      if (request === lastRequest.current) {
+        setSessions(data.sessions);
+        setLoadError("");
+      }
+      return data.sessions;
+    } catch (error) {
+      if (request === lastRequest.current) setLoadError(error instanceof Error ? error.message : "Sessions could not be loaded.");
+      return null;
+    } finally {
+      if (request === lastRequest.current) setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    function syncRoute() {
+      const hash = window.location.hash.slice(1);
+      if (hash.startsWith("session=")) {
+        setOverlay({ type: "session", id: hash.slice(8) });
+      } else if (hash === "hosted" || hash.startsWith("hosted=")) {
+        setView("open-play");
+        setHostedId(hash.startsWith("hosted=") ? hash.slice(7) : undefined);
+        setFilter("hosted");
+        setOverlay(null);
+      } else {
+        setHostedId(undefined);
+        if (hash === "open-play") setFilter((current) => current === "hosted" ? "upcoming" : current);
+        setPractice(hash === "practice");
+        const params = new URLSearchParams(hash);
+        const sessionId = params.get("match");
+        if (sessionId) {
+          const court = Number(params.get("court"));
+          setMatchSelection({ sessionId, courtIndex: Number.isSafeInteger(court) && court > 0 ? court - 1 : 0 });
+          setView("match");
+        } else {
+          if (hash === "match") setMatchSelection(undefined);
+          setView(hash === "practice" ? "match" : navigation.find((nav) => nav.id === hash)?.id || "home");
+        }
+        setOverlay(null);
+      }
+    }
+
+    function captureInstall(event: Event) {
+      event.preventDefault();
+      setInstallPrompt(event as InstallEvent);
+    }
+
+    function appInstalled() {
+      setInstalled(true);
+      setInstallPrompt(null);
+    }
+
+    syncRoute();
+    try {
+      const savedName = localStorage.getItem(nameKey);
+      const savedSamples = JSON.parse(localStorage.getItem(samplesKey) || "{}") as Record<string, string>;
+      if (savedName) setName(savedName);
+      setSamples((current) => current.map((sample) => savedSamples[sample.id]
+        ? { ...sample, joined: true, players: [...sample.players, savedSamples[sample.id]] }
+        : sample));
+    } catch { /* The app is usable with storage disabled. */ }
+    setInstalled(window.matchMedia("(display-mode: standalone)").matches);
+    window.addEventListener("hashchange", syncRoute);
+    window.addEventListener("beforeinstallprompt", captureInstall);
+    window.addEventListener("appinstalled", appInstalled);
+    if ("serviceWorker" in navigator) void navigator.serviceWorker.register("/sw.js").catch(() => {});
+    firstRequest.current = refresh();
+    const refreshVisible = () => { if (!document.hidden) void refresh(); };
+    const interval = window.setInterval(refreshVisible, 30000);
+    document.addEventListener("visibilitychange", refreshVisible);
+    return () => {
+      window.removeEventListener("hashchange", syncRoute);
+      window.removeEventListener("beforeinstallprompt", captureInstall);
+      window.removeEventListener("appinstalled", appInstalled);
+      document.removeEventListener("visibilitychange", refreshVisible);
+      window.clearInterval(interval);
+    };
+  }, [refresh]);
+
+  useEffect(() => {
+    if (view !== "home" || overlay || checkedOnboarding.current || playerLoading || player || profileError || !canCreateProfile) return;
+    checkedOnboarding.current = true;
+    try { if (localStorage.getItem(onboardingKey)) return; } catch { /* Storage is optional. */ }
+    setOverlay((current) => current ?? { type: "onboarding" });
+  }, [view, overlay, player, playerLoading, canCreateProfile, profileError]);
+
+  useEffect(() => {
+    if (!notice) return;
+    const timer = window.setTimeout(() => setNotice(""), 3200);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
+
+  function saveName(value: string) {
+    setName(value);
+    try { localStorage.setItem(nameKey, value); } catch { /* Storage is optional. */ }
+  }
+
+  function go(next: View, selectedHash = `#${next}`) {
+    setView(next);
+    setOverlay(null);
+    if (!selectedHash.startsWith("#hosted=")) setHostedId(undefined);
+    if (next === "match") {
+      setPractice(selectedHash === "#practice");
+      if (!selectedHash.startsWith("#match=")) setMatchSelection(undefined);
+    }
+    if (window.location.hash !== selectedHash) window.history.pushState(null, "", selectedHash);
+    window.scrollTo({ top: 0 });
+  }
+
+  function close() {
+    if (overlay?.type === "session") {
+      const hash = view === "match" && matchSelection ? matchHash(matchSelection) : `#${view}`;
+      window.history.replaceState(null, "", hash);
+    }
+    if (overlay?.type === "onboarding") {
+      try { localStorage.setItem(onboardingKey, "1"); } catch { /* Storage is optional. */ }
+      if (overlay.returnSessionId) { openSession(overlay.returnSessionId); return; }
+    }
+    setOverlay(null);
+  }
+
+  function startCourtMatch(session: Pick<Session, "id" | "venue">, courtIndex: number) {
+    const selected = { sessionId: session.id, courtIndex };
+    setMatchSelection(selected);
+    setMatchLocation(session.venue);
+    go("match", matchHash(selected));
+  }
+
+  function hostedList() {
+    setFilter("hosted");
+    go("open-play", "#hosted");
+  }
+
+  function manageHosted(id: string) {
+    setFilter("hosted");
+    setHostedId(id);
+    go("open-play", `#hosted=${id}`);
+  }
+
+  async function startHostedMatch(play: PlaySummary, court: HostedCourt, lineup: RosterPlayer[], target: DoublesSetup["target"]) {
+    await live.change(play.id, court.index, court.version, {
+      action: "start", id: crypto.randomUUID(), rosterIds: lineup.map((player) => player.id),
+      setup: { players: lineup.map((player) => player.label) as DoublesSetup["players"], target,
+        start: { server: 0, receiver: 2, side: "right", turn: 2, score: [0, 0] } },
+    });
+    await refresh();
+    startCourtMatch(play, court.index);
+  }
+
+  async function scoreHostedMatch(play: PlaySummary, court: HostedCourt) {
+    await refresh();
+    startCourtMatch(play, court.index);
+  }
+
+  function closeMatch() {
+    if (matchSession) setMatchLocation(matchSession.venue);
+    setMatchSelection(undefined);
+    if (view === "match") window.history.replaceState(null, "", "#match");
+  }
+
+  function startOnboarding(options: { registerNext?: boolean; club?: Club; returnSessionId?: string } = {}) {
+    if (canCreateProfile) setOverlay({ type: "onboarding", ...options });
+    else setNotice("Guest profiles aren’t available yet.");
+  }
+
+  async function saveProfile(fields: Omit<PlayerFields, "username"> & { username?: string }) {
+    if (firstRequest.current) await firstRequest.current;
+    const saved = await playerData.savePlayer(fields);
+    saveName(saved.display_name);
+    setNotice(player ? "Profile updated." : `Welcome to PHILSA, ${saved.display_name}!`);
+    if (overlay?.type === "onboarding" && overlay.registerNext) setOverlay({ type: "register-club" });
+    else if (overlay?.type === "onboarding" && overlay.returnSessionId) openSession(overlay.returnSessionId);
+    else if (overlay?.type === "onboarding" && view !== "match") go("profile");
+    else close();
+  }
+
+  async function chooseClub(club: Club) {
+    if (!player) { startOnboarding({ club }); return; }
+    await playerData.savePlayer({ ...player, club_id: club.id });
+    setNotice(`${club.name} is now your club.`);
+  }
+
+  async function registerClub(input: Omit<Club, "id">) {
+    const club = await playerData.registerClub(input);
+    setOverlay({ type: "club-profile", id: club.id });
+    setNotice("Club registered and listed in the directory.");
+  }
+
+  function openSession(id: string) {
+    setOverlay({ type: "session", id });
+    if (window.location.hash !== `#session=${id}`) window.history.pushState(null, "", `#session=${id}`);
+  }
+
+  async function changeSession(body: Record<string, unknown>) {
+    if (firstRequest.current) await firstRequest.current;
+    if (body.action === "create" || body.action === "join") {
+      await playerData.publishMatchPreferences().catch(() => {});
+    }
+    const headers = new Headers({ "Content-Type": "application/json" });
+    if (body.action === "join") {
+      const authorization = await playerData.joinAuthorization();
+      if (authorization) headers.set("Authorization", authorization);
+    }
+    const response = await fetch("/api/sessions", { method: "POST", headers, body: JSON.stringify(body) });
+    const data = await response.json() as { id?: string; endedAt?: string; awardedPoints?: number; error?: string };
+    if (!response.ok || !data.id) throw new Error(data.error || "The session could not be updated.");
+    await refresh();
+    return { id: data.id, endedAt: data.endedAt, awardedPoints: data.awardedPoints ?? 0 };
+  }
+
+  async function host(input: SessionInput) {
+    const { id } = await changeSession({ action: "create", ...input });
+    saveName(input.host);
+    setFilter("upcoming");
+    go("open-play");
+    openSession(id);
+    setNotice("Open play posted!");
+  }
+
+  async function endSession(id: string) {
+    const { endedAt } = await changeSession({ action: "end", id });
+    if (!endedAt) throw new Error("The session could not be ended.");
+    setSessions((current) => current.map((session) => session.id === id ? { ...session, endedAt } : session));
+    if (overlay?.type === "session") void live.refresh();
+    setNotice("Session ended.");
+    return endedAt;
+  }
+
+  async function update(session: Session, action: SessionAction) {
+    if (action === "end") { await endSession(session.id); return; }
+    const playerName = player?.display_name;
+    if (action === "join" && !playerName) throw new Error("Create your player profile to join open play.");
+    let awardedPoints = 0;
+    if (session.sample) {
+      const revised = samples.map((sample) => {
+        if (sample.id !== session.id) return sample;
+        const players = sampleSessions(today).find((original) => original.id === sample.id)!.players;
+        return { ...sample, joined: action === "join", players: action === "join" ? [...players, playerName!] : players };
+      });
+      setSamples(revised);
+      try {
+        localStorage.setItem(samplesKey, JSON.stringify(Object.fromEntries(revised.filter((sample) => sample.joined)
+          .map((sample) => [sample.id, sample.players.at(-1)]))));
+      } catch { /* Storage is optional. */ }
+    } else {
+      ({ awardedPoints } = await changeSession({ action, id: session.id }));
+      if (action === "join" || action === "leave") setScoreRevision((revision) => revision + 1);
+    }
+    if (action === "join" && playerName) saveName(playerName);
+    if (action === "cancel") close();
+    setNotice(action === "join" ? awardedPoints ? `You’re on the list! +${awardedPoints} points.` : "You’re on the list!"
+      : action === "leave" ? "You left the session." : "Session cancelled.");
+  }
+
+  async function install() {
+    if (!installPrompt) return;
+    await installPrompt.prompt();
+    const { outcome } = await installPrompt.userChoice;
+    if (outcome === "accepted") {
+      setInstalled(true);
+      setOverlay(null);
+    }
+    setInstallPrompt(null);
+  }
+
+  const allSessions = [...sessions, ...samples];
+  const openSessions = sessions.filter((session) => !session.endedAt);
+  const listedSessions = openSessions.length ? openSessions : samples;
+  const activeSession = overlay?.type === "session" ? allSessions.find((session) => session.id === overlay.id) : undefined;
+  const activeClub = overlay?.type === "club-profile" ? clubs.find((club) => club.id === overlay.id) : undefined;
+  const matchSession = matchSelection ? allSessions.find((session) => session.id === matchSelection.sessionId) : undefined;
+  const matchCourtIndex = matchSession && matchSelection && matchSelection.courtIndex < sessionCourts(matchSession).length
+    ? matchSelection.courtIndex : 0;
+  const activeMatch = matchSession ? live.matches.find((match) => match.sessionId === matchSession.id && match.courtIndex === matchCourtIndex) : undefined;
+  const location = matchSession?.venue || matchLocation;
+  const displayed = view === "home" ? listedSessions.slice(0, 2)
+    : filter === "mine" ? allSessions.filter((session) => session.joined || session.owned)
+      : filter === "beginner" ? listedSessions.filter((session) => session.level === "Beginner friendly" || session.level === "All levels")
+        : listedSessions;
+
+  return (
+    <div className="app-shell">
+      <aside className="sidebar">
+        <Brand home={() => go("home")} />
+        <nav aria-label="Main navigation" className="side-nav">
+          {navigation.map(({ id, icon: Icon, name: label }) => (
+            <button key={id} type="button" onClick={() => go(id)} aria-current={view === id ? "page" : undefined}><Icon size={21} strokeWidth={2} /> {label}</button>
+          ))}
+        </nav>
+        <div className="side-bottom">
+          <button className="install-link" type="button" onClick={() => setOverlay({ type: "install" })}><span className="mini-icon install-icon"><Smartphone size={18} /></span><span><strong>Install PHILSA</strong><small>Add to your home screen</small></span></button>
+          <span className="side-footer">Phil Saudi Racquet Club</span>
+        </div>
+      </aside>
+      <div className="main-area">
+        <header className="topbar">
+          <div className="mobile-brand"><Brand home={() => go("home")} /></div>
+          <div className="topbar-title">{navigation.find((nav) => nav.id === view)?.name}</div>
+          <div className="topbar-actions">
+            <span className="city"><MapPin size={17} /> <span>Jeddah, Saudi Arabia</span></span>
+            <button className="button button-primary top-host" type="button" onClick={() => setOverlay({ type: "host" })}><Pickleball size={24} /> Host open play</button>
+            <button className="profile-button" type="button" aria-label="Player profile" onClick={() => go("profile")}>
+              {player || name ? <PlayerPortrait avatar={player?.avatar} name={displayName} size={38} /> : <UserRound size={20} />}
+            </button>
+          </div>
+        </header>
+        <main id="main" className="main-content">
+          {view === "home" && <>
+            <section className="clubhouse-intro" aria-labelledby="clubhouse-title">
+              <h1 id="clubhouse-title">{displayName ? `Hi, ${displayName}!` : "See you on the court!"}</h1>
+              <RankingCard key={player?.id ?? "guest"} player={player} open={() => go("leaderboard")} scoreRevision={scoreRevision}
+                create={canCreateProfile ? () => startOnboarding() : undefined} />
+            </section>
+            <div className="clubhouse-actions">
+              <button type="button" onClick={() => setOverlay({ type: "host" })}><span className="quick-icon quick-host"><Pickleball size={28} /></span><span><strong>Host open play</strong><small>Set the court and time</small></span></button>
+              <button type="button" onClick={() => go("match")}><span className="quick-icon quick-score"><Play size={19} /></span><span><strong>Live scores</strong><small>Follow games by location</small></span></button>
+            </div>
+            <div className="home-grid">
+              <section aria-labelledby="home-sessions">
+                <div className="section-heading"><div><h2 id="home-sessions">Upcoming open play</h2><p>Grab a spot and get on court.</p></div><button className="text-link" type="button" onClick={() => go("open-play")}>View all</button></div>
+                <div className="session-list">{displayed.map((session, index) => <SessionCard key={session.id} session={session} open={() => openSession(session.id)} index={index} />)}</div>
+              </section>
+              <section aria-labelledby="home-courts">
+                <div className="section-heading"><div><h2 id="home-courts">Courts in Jeddah</h2><p>Find a place to play.</p></div><button className="text-link" type="button" onClick={() => go("courts")}>View courts</button></div>
+                <CourtStrip open={(venue) => setOverlay({ type: "court", venue })} />
+              </section>
+            </div>
+          </>}
+          {view === "open-play" && (hostedId ? <HostedPlayDashboard key={hostedId} id={hostedId} back={hostedList} start={startHostedMatch}
+            score={(play, court) => void scoreHostedMatch(play, court)} end={endSession} /> : <section className="screen">
+            <header className="screen-heading"><div><p className="section-kicker"><CalendarDays size={17} /> PLAY TOGETHER</p><h1>Open play</h1><p>Find a session, join the roster, or start one of your own.</p></div>
+              <button className="button button-primary" type="button" onClick={() => setOverlay({ type: "host" })}><Pickleball size={22} /> Host open play</button></header>
+            <div className="tabs play-tabs" aria-label="Filter open play">
+              {[["upcoming", "Upcoming"], ["beginner", "Beginner friendly"], ["mine", "My sessions"], ["hosted", "Hosted by me"]].map(([value, label]) =>
+                <button key={value} className="tab" type="button" aria-pressed={filter === value} onClick={() => {
+                  if (value === "hosted") hostedList();
+                  else { setFilter(value); if (filter === "hosted") go("open-play"); }
+                }}>{label}</button>)}
+            </div>
+            {loadError && <div className="load-error" role="alert"><span>{loadError}</span><button className="text-link" type="button" onClick={() => void refresh()}>Try again</button></div>}
+            {filter === "hosted" ? <HostedPlayList manage={manageHosted} create={() => setOverlay({ type: "host" })} /> :
+              displayed.length > 0 ? <div className="session-list open-play-grid">
+              {displayed.map((session, index) => <SessionCard key={session.id} session={session} open={() => openSession(session.id)} index={index} />)}
+            </div> : <div className="empty"><CalendarDays size={26} /><h3>{loading ? "Loading sessions…" : filter === "mine" ? "Your sessions will appear here" : "No sessions at this level"}</h3>
+              {!loading && <button className="button button-secondary" type="button" onClick={() => setFilter("upcoming")}>Browse upcoming play</button>}</div>}
+          </section>)}
+          {view === "courts" && <CourtDirectory open={(venue) => setOverlay({ type: "court", venue })} />}
+          {view === "match" && (practice ? <PracticeScorekeeper back={() => go("match")} playerId={player?.id}
+            startProfile={() => startOnboarding()} openProfile={() => go("profile")} />
+            : <LiveMatchBoard sessions={openSessions} matches={live.matches} location={location} selectLocation={setMatchLocation}
+              loading={loading || live.loading} error={loadError || live.error}
+              refresh={() => { void refresh(); void live.refresh(); }} open={startCourtMatch} practice={() => go("match", "#practice")} />)}
+          {view === "clubs" && <ClubDirectory clubs={clubs} player={player} error={playerData.clubError} retry={() => void playerData.reloadClubs()}
+            register={() => player ? setOverlay({ type: "register-club" }) : startOnboarding({ registerNext: true })} select={chooseClub}
+            open={(club) => setOverlay({ type: "club-profile", id: club.id })} />}
+          {view === "leaderboard" && <Leaderboard key={player?.id ?? "guest"} player={player} scoreRevision={scoreRevision} />}
+          {view === "profile" && <PlayerProfile player={player} club={clubs.find((club) => club.id === player?.club_id)} sessions={sessions}
+            loading={playerLoading} error={profileError} canCreateProfile={canCreateProfile} edit={() => setOverlay({ type: "edit-profile" })}
+            start={() => canCreateProfile ? startOnboarding() : setOverlay({ type: "guest-name" })}
+            openSession={openSession} browsePlay={() => go("open-play")} browseClubs={() => go("clubs")} retry={() => void playerData.reloadPlayer()}
+            install={() => setOverlay({ type: "install" })} openLeaderboard={() => go("leaderboard")} scoreRevision={scoreRevision} />}
+        </main>
+      </div>
+      <nav className="bottom-nav" aria-label="Mobile navigation">
+        {mobileNavigation.slice(0, 3).map(({ id, icon: Icon, mobile }) => <button key={id} type="button" aria-current={view === id ? "page" : undefined} onClick={() => go(id)}><Icon size={21} />{mobile}</button>)}
+        <button className="bottom-host" type="button" onClick={() => setOverlay({ type: "host" })}><span><Pickleball size={34} /></span>Host</button>
+        {mobileNavigation.slice(3).map(({ id, icon: Icon, mobile }) => <button key={id} type="button" aria-label={id === "leaderboard" ? "Ranks leaderboard" : undefined} aria-current={view === id ? "page" : undefined} onClick={() => go(id)}><Icon size={21} />{mobile}</button>)}
+      </nav>
+      {overlay?.type === "host" && <Dialog key="host" title="Host open play" description="Set the court, time, price and number of player spots." onClose={close}>
+        <HostForm today={today} name={displayName} profileName={player?.display_name} venue={overlay.venue} save={host} />
+      </Dialog>}
+      {overlay?.type === "court" && <Dialog key="court" title={overlay.venue.name} description={overlay.venue.type} onClose={close}><VenueDetails venue={overlay.venue} host={() => setOverlay({ type: "host", venue: overlay.venue })} /></Dialog>}
+      {overlay?.type === "session" && <Dialog key={overlay.id} title={activeSession?.title || "Open play"} onClose={close}>
+        {activeSession ? <SessionDetails session={activeSession} player={player} profileLoading={playerLoading}
+          createProfile={() => startOnboarding({ returnSessionId: activeSession.id })} matches={live.matches} update={(action) => update(activeSession, action)}
+          startMatch={(index) => startCourtMatch(activeSession, index)} manage={() => manageHosted(activeSession.id)} />
+          : <div className="dialog-stack"><p>{loading ? "Loading session…" : loadError || "This session is no longer listed."}</p>
+            {!loading && loadError && <button className="button button-secondary" type="button" onClick={() => void refresh()}>Try again</button>}</div>}
+      </Dialog>}
+      {view === "match" && !practice && !overlay && matchSelection && matchSession && <Dialog key={`match:${matchSession.id}:${matchCourtIndex}`}
+        title={sessionCourts(matchSession)[matchCourtIndex]} description={matchSession.venue} onClose={closeMatch}>
+        {matchSession.owned && <button className="text-link hosted-match-return" type="button" onClick={() => manageHosted(matchSession.id)}>Host dashboard</button>}
+        {live.loading ? <p role="status">Loading the court score…</p> : <HostedMatch
+          session={matchSession} courtIndex={matchCourtIndex} match={activeMatch} playerId={player?.id}
+          change={(action) => live.change(matchSession.id, matchCourtIndex, activeMatch?.version ?? 0, action)}
+          startProfile={() => startOnboarding()} openProfile={() => go("profile")} />}
+      </Dialog>}
+      {overlay?.type === "onboarding" && <Dialog key="onboarding" title="Welcome to PHILSA" onClose={close}>
+        <Onboarding name={name} clubs={clubs} initialClub={overlay.club?.id} save={saveProfile} skip={close} />
+      </Dialog>}
+      {overlay?.type === "edit-profile" && player && <Dialog key="edit-profile" title="Edit profile" onClose={close}>
+        <ProfileEditor player={player} clubs={clubs} save={saveProfile} />
+      </Dialog>}
+      {overlay?.type === "guest-name" && <Dialog key="guest-name" title="Edit guest name" onClose={close}>
+        <form className="dialog-stack" onSubmit={(event) => {
+          event.preventDefault();
+          const value = String(new FormData(event.currentTarget).get("name")).trim();
+          if (!value) return;
+          saveName(value);
+          close();
+          setNotice("Guest name saved.");
+        }}>
+          <label>Player name<input name="name" defaultValue={name} maxLength={40} required /></label>
+          <button className="button button-primary wide"><Check size={17} /> Save name</button>
+        </form>
+      </Dialog>}
+      {overlay?.type === "register-club" && player && <Dialog key="register-club" title="Register a club" description="Add a Saudi pickleball club to the PHILSA directory." onClose={close}>
+        <ClubForm city={player.city} save={registerClub} />
+      </Dialog>}
+      {activeClub && <Dialog key={activeClub.id} title={activeClub.name} description={`${activeClub.city}, Saudi Arabia`} onClose={close}>
+        <ClubProfile club={activeClub} upload={async (file) => { await playerData.uploadBanner(activeClub.id, file); }} />
+      </Dialog>}
+      {overlay?.type === "install" && <Dialog key="install" title="Install PHILSA" onClose={close}>
+        <div className="dialog-stack">{installed ? <p>PHILSA is already on your home screen.</p>
+          : installPrompt ? <button className="button button-primary wide" type="button" onClick={() => void install()}><Smartphone size={18} /> Install app</button>
+            : <><p><strong>iPhone and iPad</strong><br />Open PHILSA in Safari, tap Share, and choose Add to Home Screen.</p><p><strong>Android</strong><br />Open PHILSA in Chrome and choose Add to Home screen in the browser menu.</p></>}
+        </div>
+      </Dialog>}
+      {notice && <div className="toast" role="status"><span><Check size={18} /></span>{notice}</div>}
+    </div>
+  );
+}

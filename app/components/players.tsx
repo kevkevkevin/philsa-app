@@ -1,0 +1,395 @@
+"use client";
+
+import { useEffect, useId, useState, type FormEvent } from "react";
+import { CalendarDays, Check, CircleDot, ExternalLink, ImagePlus, MapPin, Pencil, Plus, Search, Smartphone, Sparkles, Trophy, UserRound, UsersRound } from "lucide-react";
+import { loadMatchHistory } from "@/hooks/use-player-data";
+import { displayDate, jeddahTime, sessionCourtLabel, type Session } from "@/lib/play";
+import { bannerMimeTypes, bannerUploadLimit } from "@/lib/club-banners";
+import { avatars, matchCategory, matchCategoryLabels, saudiCities, skillLevels, type Club, type MatchCategory, type MatchResult, type Player, type PlayerAvatar, type PlayerFields, type PlayerSkill } from "@/lib/players";
+import { RankingCard } from "./leaderboard";
+import { PlayerPortrait } from "./player-art";
+
+type ProfileDraft = Omit<PlayerFields, "username">;
+type SavePlayer = (values: ProfileDraft & { username?: string }) => Promise<void>;
+
+function MatchCategorySelect({ value, choose }: { value?: MatchCategory | null; choose: (category: MatchCategory | null) => void }) {
+  return <label>Match category <small>Optional · visible to your session host</small>
+    <select value={value ?? ""} onChange={(event) => choose(matchCategory(event.target.value))}>
+      <option value="">Open play only / prefer not to say</option>
+      <option value="women">{matchCategoryLabels.women}</option>
+      <option value="men">{matchCategoryLabels.men}</option>
+    </select>
+  </label>;
+}
+
+function SaudiCity({ label = "City in Saudi Arabia", city, onChange }: { label?: string; city: string; onChange: (city: string) => void }) {
+  const listId = useId();
+  return (
+    <label>{label}
+      <input value={city} onChange={(event) => onChange(event.target.value)} list={listId}
+        placeholder="Select or type a city" maxLength={60} minLength={2} required />
+      <datalist id={listId}>{saudiCities.map((name) => <option key={name} value={name} />)}</datalist>
+    </label>
+  );
+}
+
+function AvatarPicker({ avatar, onChange }: { avatar: PlayerAvatar; onChange: (avatar: PlayerAvatar) => void }) {
+  return (
+    <fieldset className="avatar-picker">
+      <legend>Choose an avatar</legend>
+      <div>{avatars.map(([id, label]) => <button key={id} type="button" aria-pressed={avatar === id} aria-label={label} title={label}
+        onClick={() => onChange(id)}><PlayerPortrait avatar={id} size={42} /></button>)}</div>
+    </fieldset>
+  );
+}
+
+function ClubSelect({ clubs, value, onChange }: { clubs: Club[]; value: string | null; onChange: (id: string | null) => void }) {
+  return (
+    <label>Your club <small>Optional</small>
+      <select value={value || ""} onChange={(event) => onChange(event.target.value || null)}>
+        <option value="">No club yet</option>
+        {clubs.map((club) => <option key={club.id} value={club.id}>{club.name} · {club.city}</option>)}
+      </select>
+    </label>
+  );
+}
+
+export function Onboarding({ name, clubs, initialClub, save, skip }: { name: string; clubs: Club[]; initialClub?: string; save: SavePlayer; skip: () => void }) {
+  const [step, setStep] = useState(1);
+  const [displayName, setDisplayName] = useState(name);
+  const [city, setCity] = useState("");
+  const [avatar, setAvatar] = useState<PlayerAvatar>("🐼");
+  const [skill, setSkill] = useState<PlayerSkill | null>(null);
+  const [club, setClub] = useState<string | null>(initialClub || null);
+  const [category, setCategory] = useState<MatchCategory | null>(null);
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  async function advance(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError("");
+    if (step === 1) {
+      if (displayName.trim().length < 2) {
+        setError("Enter a display name with at least 2 characters.");
+        return;
+      }
+      setStep(2);
+      return;
+    }
+    if (!skill) {
+      setError("Choose the level that feels right for you.");
+      return;
+    }
+    if (step === 2) { setStep(3); return; }
+    setSaving(true);
+    try {
+      await save({ display_name: displayName, city, avatar, skill_level: skill, club_id: club, match_category: category });
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Your profile couldn’t be saved.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <form onSubmit={advance} className="dialog-stack onboarding-form">
+      <div className="onboarding-progress" aria-label={`Step ${step} of 3`}>
+        {[1, 2, 3].map((number) => <span key={number} className={step >= number ? "done" : ""} />)}<strong>{step} of 3</strong>
+      </div>
+      {step === 1 ? <>
+        <div className="onboarding-intro"><span className="onboarding-avatar"><PlayerPortrait avatar={avatar} size={46} /></span><div><h3>Make it yours</h3><p>Introduce yourself to the PHILSA crew.</p></div></div>
+        <label>Display name<input value={displayName} onChange={(event) => setDisplayName(event.target.value)}
+          placeholder="What should players call you?" maxLength={40} minLength={2} autoComplete="nickname" required /></label>
+        <AvatarPicker avatar={avatar} onChange={setAvatar} />
+      </> : step === 2 ? <>
+        <div className="onboarding-intro level-intro"><span className="onboarding-avatar"><Sparkles size={24} /></span><div><h3>Find your level</h3><p>You can change this as your game grows.</p></div></div>
+        <fieldset className="skill-options">
+          <legend className="sr-only">Skill level</legend>
+          {skillLevels.map((level) => <label key={level.value}>
+            <input type="radio" name="skill" value={level.value} checked={skill === level.value} onChange={() => setSkill(level.value)} required />
+            <span className="skill-number">{level.value}.0</span>
+            <span><strong>{level.name}</strong><small>{level.detail}</small></span>
+            <Check size={17} className="skill-check" />
+          </label>)}
+        </fieldset>
+      </> : <>
+        <div className="onboarding-intro"><span className="onboarding-avatar"><MapPin size={23} /></span><div><h3>Where do you play?</h3><p>Add your Saudi city and, if you have one, your club.</p></div></div>
+        <SaudiCity city={city} onChange={setCity} />
+        <ClubSelect clubs={clubs} value={club} onChange={setClub} />
+        <MatchCategorySelect value={category} choose={setCategory} />
+        <p className="onboarding-note">Your profile is linked to this browser.</p>
+      </>}
+      {error && <p className="form-error" role="alert">{error}</p>}
+      <div className="onboarding-actions">
+        {step === 1 ? <button className="button button-secondary" type="button" onClick={skip}>Browse first</button>
+          : <button className="button button-secondary" type="button" onClick={() => { setStep(step - 1); setError(""); }} disabled={saving}>Back</button>}
+        <button className="button button-primary" disabled={saving}>{step < 3 ? "Continue" : saving ? "Creating profile…" : "Create my profile"}</button>
+      </div>
+    </form>
+  );
+}
+
+export function ProfileEditor({ player, clubs, save }: { player: Player; clubs: Club[]; save: SavePlayer }) {
+  const [details, setDetails] = useState<PlayerFields>(player);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
+
+  function change<K extends keyof PlayerFields>(key: K, value: PlayerFields[K]) {
+    setDetails((current) => ({ ...current, [key]: value }));
+  }
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setPending(true);
+    setError("");
+    try {
+      await save(details);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Your changes couldn’t be saved.");
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <form className="dialog-stack" onSubmit={submit}>
+      <AvatarPicker avatar={details.avatar} onChange={(value) => change("avatar", value)} />
+      <label>Display name<input value={details.display_name} onChange={(event) => change("display_name", event.target.value)} minLength={2} maxLength={40} autoComplete="nickname" required /></label>
+      <label>Username<input value={details.username} onChange={(event) => change("username", event.target.value)} minLength={3} maxLength={24} autoCapitalize="none" autoComplete="username" required /></label>
+      <SaudiCity city={details.city} onChange={(value) => change("city", value)} />
+      <label>Skill level<select value={details.skill_level} onChange={(event) => change("skill_level", Number(event.target.value) as PlayerSkill)}>
+        {skillLevels.map((level) => <option key={level.value} value={level.value}>{level.value}.0 {level.name}</option>)}
+      </select></label>
+      <ClubSelect clubs={clubs} value={details.club_id} onChange={(value) => change("club_id", value)} />
+      <MatchCategorySelect value={details.match_category} choose={(value) => change("match_category", value)} />
+      {error && <p className="form-error" role="alert">{error}</p>}
+      <button className="button button-primary wide" disabled={pending}><Check size={18} /> {pending ? "Saving…" : "Save changes"}</button>
+    </form>
+  );
+}
+
+export function ClubForm({ city: initialCity, save }: { city: string; save: (club: Omit<Club, "id">) => Promise<void> }) {
+  const [city, setCity] = useState(initialCity);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    setPending(true);
+    setError("");
+    try {
+      await save({ name: String(data.get("name")), city, description: String(data.get("description")), website: String(data.get("website")) || null });
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Your club couldn’t be registered.");
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <form onSubmit={submit} className="dialog-stack">
+      <label>Club name<input name="name" placeholder="e.g. Jeddah Dink Crew" minLength={2} maxLength={70} required /></label>
+      <SaudiCity label="Club city in Saudi Arabia" city={city} onChange={setCity} />
+      <label>About the club <small>Optional</small><textarea name="description" rows={3} placeholder="What should players know about your club?" maxLength={420} /></label>
+      <label>Website or social link <small>Optional</small><input name="website" type="url" placeholder="https://…" maxLength={500} /></label>
+      {error && <p className="form-error" role="alert">{error}</p>}
+      <button className="button button-primary wide" disabled={pending}><Plus size={17} /> {pending ? "Registering…" : "Register club"}</button>
+    </form>
+  );
+}
+
+function ProfileHistory({ playerId }: { playerId: string }) {
+  const [matches, setMatches] = useState<MatchResult[]>([]);
+  const [more, setMore] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  async function loadMore() {
+    setLoading(true);
+    setError("");
+    try {
+      const page = await loadMatchHistory(playerId, matches.length);
+      setMatches((current) => [...current, ...page.items]);
+      setMore(page.more);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Match history couldn’t be loaded.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    let active = true;
+    void loadMatchHistory(playerId, 0).then(({ items, more: hasMore }) => {
+      if (active) { setMatches(items); setMore(hasMore); }
+    }).catch((cause: Error) => { if (active) setError(cause.message); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [playerId]);
+
+  return (
+    <section className="form-panel profile-panel">
+      <h2><Trophy size={19} /> Match history</h2>
+      {matches.length > 0 && <ul className="profile-list match-history">
+        {matches.map((match) => <li key={match.id}>
+          <div><strong>{match.venue} · {match.court}</strong><p>{displayDate(match.played_at)} · {new Date(match.played_at).getFullYear()}</p>
+            <small>{match.team_a.join(" & ")} vs {match.team_b.join(" & ")}</small></div>
+          <span className="history-score" aria-label={`Score ${match.score_a} to ${match.score_b}`}>{match.score_a}–{match.score_b}</span>
+        </li>)}
+      </ul>}
+      {loading && <p className="profile-empty" role="status">Loading matches…</p>}
+      {!loading && !matches.length && !error && <p className="profile-empty">Save a completed match from the scorekeeper to see it here.</p>}
+      {error && <p className="form-error" role="alert">{error}</p>}
+      {!loading && (error || more) && <button type="button" className="button button-secondary" onClick={() => void loadMore()}>{error ? "Try again" : "Load more matches"}</button>}
+    </section>
+  );
+}
+
+export function PlayerProfile({ player, club, sessions, loading, canCreateProfile, error, edit, start, openSession, browsePlay, browseClubs, retry, install, openLeaderboard, scoreRevision }: {
+  player: Player | null; club?: Club; sessions: Session[]; loading: boolean; canCreateProfile: boolean; error: string; edit: () => void; start: () => void;
+  openSession: (id: string) => void; browsePlay: () => void; browseClubs: () => void; retry: () => void; install: () => void; openLeaderboard: () => void;
+  scoreRevision: number;
+}) {
+  if (!player) return (
+    <section className="screen">
+      <header className="screen-heading"><div><p className="section-kicker"><UserRound size={17} /> PLAYER PROFILE</p><h1>Your profile</h1></div></header>
+      <div className="empty">
+        <UserRound size={28} />
+        <h3>{loading ? "Loading your profile…" : error || (canCreateProfile ? "Make yourself at home" : "You’re playing as a guest")}</h3>
+        {!loading && !error && <p>{canCreateProfile ? "Set your skill level and club, then track your upcoming sessions and match results." : "Use a guest name when you host or join open play."}</p>}
+        {!loading && <button className="button button-primary" type="button" onClick={error ? retry : start}>
+          {error ? "Try again" : canCreateProfile ? "Create my profile" : "Edit guest name"}
+        </button>}
+      </div>
+    </section>
+  );
+
+  const skill = skillLevels.find((level) => level.value === player.skill_level);
+  const upcoming = sessions.filter((session) => !session.sample && !session.endedAt && (session.joined || session.owned) && Date.parse(session.startsAt) > Date.now());
+
+  return (
+    <section className="screen">
+      <header className="screen-heading profile-heading">
+        <div><p className="section-kicker"><UserRound size={17} /> PLAYER PROFILE</p><h1>Your profile</h1></div>
+        <button className="button button-secondary" type="button" onClick={edit}><Pencil size={17} /> Edit profile</button>
+      </header>
+      <div className="profile-banner">
+        <PlayerPortrait className="profile-portrait" avatar={player.avatar} size={78} />
+        <div className="profile-identity">
+          <span>@{player.username}</span><h2>{player.display_name}</h2>
+          <div className="profile-tags"><span><CircleDot size={15} /> {skill?.value}.0 {skill?.name}</span><span><MapPin size={15} /> {player.city}, Saudi Arabia</span></div>
+        </div>
+      </div>
+      <RankingCard key={player.id} player={player} open={openLeaderboard} scoreRevision={scoreRevision} />
+      <div className="profile-grid">
+        <section className="form-panel profile-panel">
+          <h2><CalendarDays size={19} /> Upcoming games</h2>
+          {upcoming.length ? <ul className="profile-list">
+            {upcoming.map((session) => <li key={session.id}>
+              <div><strong>{session.title}</strong><p>{displayDate(session.startsAt)} · {jeddahTime(session.startsAt)}</p><small>{session.venue} · {sessionCourtLabel(session)}</small></div>
+              <button className="button button-soft" type="button" onClick={() => openSession(session.id)}>View<span className="sr-only"> {session.title}</span></button>
+            </li>)}
+          </ul> : <><p className="profile-empty">Your hosted and joined sessions will appear here.</p><button className="text-link" type="button" onClick={browsePlay}>Browse open play</button></>}
+        </section>
+        <section className="form-panel profile-panel">
+          <h2><UsersRound size={19} /> My club</h2>
+          {club ? <div className="profile-club"><span className="mini-icon"><UsersRound size={19} /></span><div><strong>{club.name}</strong><p>{club.city}, Saudi Arabia</p></div></div>
+            : <p className="profile-empty">Choose a club from the directory when you’re ready.</p>}
+          <button className="text-link" type="button" onClick={browseClubs}>Browse clubs</button>
+        </section>
+        <ProfileHistory key={player.id} playerId={player.id} />
+      </div>
+      <button className="button button-secondary profile-install" type="button" onClick={install}><Smartphone size={17} /> Install PHILSA</button>
+    </section>
+  );
+}
+
+export function ClubDirectory({ clubs, player, error, retry, register, select, open }: {
+  clubs: Club[]; player: Player | null; error: string; retry: () => void; register: () => void; select: (club: Club) => Promise<void>;
+  open: (club: Club) => void;
+}) {
+  const [search, setSearch] = useState("");
+  const [saving, setSaving] = useState<string | null>(null);
+  const [selectionError, setSelectionError] = useState("");
+  const query = search.trim().toLowerCase();
+  const filtered = clubs.filter((club) => `${club.name} ${club.city}`.toLowerCase().includes(query));
+
+  async function choose(club: Club) {
+    setSaving(club.id);
+    setSelectionError("");
+    try { await select(club); }
+    catch (cause) { setSelectionError(cause instanceof Error ? cause.message : "Your club selection couldn’t be saved."); }
+    finally { setSaving(null); }
+  }
+
+  return (
+    <section className="screen">
+      <header className="screen-heading club-heading">
+        <div><p className="section-kicker"><UsersRound size={17} /> SAUDI ARABIA</p><h1>Pickleball clubs</h1><p>Find your club or add one to the directory.</p></div>
+        <button className="button button-primary" type="button" onClick={register}><Plus size={19} /> Register a club</button>
+      </header>
+      <div className="filter-bar"><label className="search-box"><Search size={19} />
+        <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search by club or city" aria-label="Search clubs" /></label></div>
+      {error && <div className="load-error" role="alert"><span>{error}</span><button type="button" className="text-link" onClick={retry}>Try again</button></div>}
+      {selectionError && <p className="load-error" role="alert">{selectionError}</p>}
+      <div className="directory-grid club-grid">
+        {filtered.map((club, index) => <article className="form-panel club-card" key={club.id}>
+          {club.bannerUrl ? <img className="club-banner" src={club.bannerUrl} alt="" loading="lazy" /> :
+            <span className={`mini-icon mini-${index % 2}`}><UsersRound size={21} /></span>}
+          <h2>{club.name}</h2><p className="club-location"><MapPin size={15} /> {club.city}, Saudi Arabia</p>
+          {club.description && <p>{club.description}</p>}
+          <div className="button-row">
+            <button className="button button-secondary" type="button" onClick={() => open(club)}>{club.owned ? "Manage banner" : "View club"}<span className="sr-only"> for {club.name}</span></button>
+            {player?.club_id === club.id ? <span className="club-member"><Check size={16} /> My club</span>
+              : <button className="button button-soft" type="button" disabled={!!saving} onClick={() => void choose(club)}>{saving === club.id ? "Saving…" : "Set as my club"}</button>}
+            {club.website && <a className="button button-secondary" href={club.website} target="_blank" rel="noopener noreferrer"><ExternalLink size={15} /> Club link</a>}
+          </div>
+        </article>)}
+      </div>
+      {!filtered.length && !error && <div className="empty"><UsersRound size={27} /><h3>{search ? "No matching clubs" : "No clubs listed yet"}</h3><p>{search ? "Try another name or city." : "Register a club to get the directory started."}</p></div>}
+    </section>
+  );
+}
+
+export function ClubProfile({ club, upload }: { club: Club; upload: (file: File) => Promise<void> }) {
+  const [file, setFile] = useState<File | null>(null);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
+  const [status, setStatus] = useState("");
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!file) return;
+    setPending(true);
+    setError("");
+    setStatus("");
+    try {
+      await upload(file);
+      setFile(null);
+      setStatus("Club banner saved.");
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "The banner couldn’t be uploaded."); }
+    finally { setPending(false); }
+  }
+
+  return <div className="dialog-stack">
+    {club.bannerUrl && <img className="club-banner" src={club.bannerUrl} alt={`${club.name} banner`} />}
+    {club.description && <p>{club.description}</p>}
+    {club.website && <a className="text-link" href={club.website} target="_blank" rel="noopener noreferrer"><ExternalLink size={16} /> Club website</a>}
+    {club.owned && <form className="dialog-stack" onSubmit={submit}>
+      <label>Banner image <small>JPEG, PNG or WebP · 4 MB max</small>
+        <input type="file" name="banner" accept={bannerMimeTypes.join(",")} onChange={(event) => {
+          const selected = event.target.files?.[0] ?? null;
+          setFile(null);
+          setStatus("");
+          if (selected && (selected.size > bannerUploadLimit || !bannerMimeTypes.some((type) => type === selected.type))) {
+            setError("Choose a JPEG, PNG or WebP image up to 4 MB.");
+          } else { setError(""); setFile(selected); }
+        }} />
+      </label>
+      <button className="button button-primary wide" disabled={!file || pending}><ImagePlus size={18} /> {pending ? "Uploading…" : club.bannerUrl ? "Replace banner" : "Upload banner"}</button>
+    </form>}
+    {error && <p className="form-error" role="alert">{error}</p>}
+    {status && <p role="status">{status}</p>}
+  </div>;
+}

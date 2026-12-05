@@ -1,0 +1,178 @@
+import { env } from "cloudflare:workers";
+import { isAppJson, readGuestIdentity, uuidPattern } from "@/lib/guest";
+import { courtIndexValid, liveWindow, matchStatus, type LiveMatch } from "@/lib/live-matches";
+import { rosterIdPattern } from "@/lib/hosted-play";
+import { courtNames, displayMatch, gameRoster, registeredPlayers, type MatchRow } from "@/lib/hosted-storage";
+import { gameWinner, readSetup, scoreGame, type DoublesSetup, type Team } from "@/lib/side-out";
+
+export const dynamic = "force-dynamic";
+
+type SessionRow = { owner: string; courts_json: string; court: string; ended_at: string | null };
+
+const headers = { "Cache-Control": "no-store" };
+const fail = (error: string, status: number) => Response.json({ error }, { status, headers });
+
+export async function GET(request: Request) {
+  if (!env.DB) return fail("Live scoring is unavailable.", 503);
+  const sessionId = new URL(request.url).searchParams.get("session");
+  if (sessionId && !uuidPattern.test(sessionId)) return fail("Open play could not be found.", 404);
+  try {
+    const { results } = await env.DB.prepare(`
+      SELECT * FROM play_court_matches WHERE updated_at >= ? OR session_id = ?
+      ORDER BY session_id = ? DESC, updated_at DESC LIMIT 600
+    `).bind(new Date(Date.now() - liveWindow).toISOString(), sessionId ?? "", sessionId ?? "").all<MatchRow>();
+    return Response.json({ matches: results.map(displayMatch) }, { headers });
+  } catch (error) {
+    console.error("Failed to load live scores", error);
+    return fail("Live scores could not be loaded.", 503);
+  }
+}
+
+export async function POST(request: Request) {
+  if (!isAppJson(request)) return fail("Invalid request.", 403);
+  const db = env.DB;
+  if (!db) return fail("Live scoring is unavailable.", 503);
+  const key = readGuestIdentity(request);
+  if (!key) return fail("Only the open-play host can score this match.", 403);
+
+  const body = await request.json().catch(() => null) as Record<string, unknown> | null;
+  if (!body || typeof body.sessionId !== "string" || !uuidPattern.test(body.sessionId) ||
+      typeof body.id !== "string" || !uuidPattern.test(body.id) || !courtIndexValid(body.courtIndex) ||
+      typeof body.version !== "number" || !Number.isSafeInteger(body.version) || body.version < 0) {
+    return fail("Invalid match request.", 400);
+  }
+  const { action, sessionId, courtIndex, id, version } = body;
+  try {
+    const session = await db.prepare("SELECT owner, courts_json, court, ended_at FROM play_sessions WHERE id = ?").bind(sessionId).first<SessionRow>();
+    if (!session) return fail("Open play could not be found.", 404);
+    if (session.owner !== key) return fail("Only the open-play host can score this match.", 403);
+    if (session.ended_at) return fail("This open play has ended.", 409);
+    if (courtIndex >= courtNames(session).length) return fail("This court is unavailable.", 404);
+
+    const row = await db.prepare("SELECT * FROM play_court_matches WHERE session_id = ? AND court_index = ?")
+      .bind(sessionId, courtIndex).first<MatchRow>();
+    const current = row ? displayMatch(row) : null;
+    if (action === "start" && current?.id === id) return Response.json({ match: current }, { headers });
+    if (version !== (current?.version ?? 0) || (action !== "start" && current?.id !== id)) {
+      return fail("This court changed. Review the latest score and try again.", 409);
+    }
+
+    let setup: DoublesSetup;
+    let rallies: Team[] = [];
+    let ended = false;
+    let rosterIds = row?.roster_ids ?? null;
+    let rankedProfiles = row?.ranked_profiles ?? null;
+    let playerAvatars = row?.player_avatars ?? null;
+    let checkedInKeys: string[] = [];
+    if (action === "start") {
+      if (current && matchStatus(current) === "Live") return fail("End the current match before starting another.", 409);
+      try { setup = readSetup(body.setup); }
+      catch (error) { return fail(error instanceof Error ? error.message : "Invalid match setup.", 400); }
+      const roster = await registeredPlayers(db, sessionId);
+      if (body.rosterIds !== undefined) {
+        const ids: unknown = body.rosterIds;
+        if (!Array.isArray(ids) || ids.length !== 4 || new Set(ids).size !== 4 ||
+            ids.some((value) => typeof value !== "string" || !rosterIdPattern.test(value))) {
+          return fail("Choose four different players from the roster.", 400);
+        }
+        const picked = roster.filter((player) => ids.includes(player.id));
+        if (picked.length !== 4 || picked.some((player) => !player.checkedIn)) {
+          return fail("Check in all four players before starting the match.", 409);
+        }
+        const labels = new Map(picked.map((player) => [player.id, player.label]));
+        setup = { ...setup, players: ids.map((id) => labels.get(id)!) as DoublesSetup["players"] };
+        checkedInKeys = picked.map((player) => player.key);
+        rosterIds = JSON.stringify(ids);
+      } else {
+        rosterIds = JSON.stringify(gameRoster(null, setup.players, roster));
+      }
+      const participants = (JSON.parse(rosterIds) as (string | null)[]).map((rosterId) => roster.find((player) => player.id === rosterId));
+      playerAvatars = JSON.stringify(participants.map((player) => player?.avatar ?? null));
+      rankedProfiles = checkedInKeys.length === 4 && setup.start.score.every((point) => point === 0) &&
+        participants.every((player) => player?.profileId) ? JSON.stringify(participants.map((player) => player?.profileId)) : null;
+    } else {
+      if (!row || !current || current.ended) return fail("There is no active match on this court.", 409);
+      setup = current.setup;
+      rallies = JSON.parse(row.rallies) as Team[];
+      if (action === "rally") {
+        if (body.winner !== 0 && body.winner !== 1) return fail("Select a team to record the rally.", 400);
+        if (matchStatus(current) !== "Live" || rallies.length >= 10000) return fail("This match is complete.", 409);
+        rallies.push(body.winner);
+      } else if (action === "undo") {
+        if (!rallies.length) return fail("There are no rallies to undo.", 409);
+        rallies.pop();
+      } else if (action === "end") ended = true;
+      else return fail("Invalid match action.", 400);
+    }
+
+    const nextVersion = version + 1;
+    const updatedAt = new Date().toISOString();
+    const mutationId = crypto.randomUUID();
+    const state = scoreGame(setup, rallies);
+    const winner = gameWinner(state.score, setup.target);
+    const completed = winner !== null;
+    const changes = [db.prepare(`
+      INSERT INTO play_court_matches (session_id, court_index, id, setup, rallies, version, updated_at, ended, completed, roster_ids, mutation_id,
+        ranked_profiles, player_avatars)
+      SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? FROM play_sessions WHERE id = ? AND owner = ? AND ended_at IS NULL
+      AND (? = 0 OR 4 = (
+        SELECT count(*) FROM play_registrations WHERE session_id = ? AND checked_in_at IS NOT NULL AND player IN (SELECT value FROM json_each(?))
+      ))
+      AND (? = 0 OR NOT EXISTS (
+        SELECT 1 FROM play_court_matches m, json_each(coalesce(m.roster_ids, '[]')) busy, json_each(coalesce(?, '[]')) selected
+        WHERE m.session_id = ? AND m.court_index <> ? AND m.ended = 0 AND m.completed = 0 AND busy.value = selected.value
+      ))
+      AND (? = 0 OR (
+        NOT EXISTS (SELECT 1 FROM play_court_matches WHERE session_id = ? AND id = ? AND court_index <> ?)
+        AND NOT EXISTS (SELECT 1 FROM play_session_games WHERE session_id = ? AND id = ?)
+      ))
+      ON CONFLICT(session_id, court_index) DO UPDATE SET
+        id = excluded.id, setup = excluded.setup, rallies = excluded.rallies,
+        version = excluded.version, updated_at = excluded.updated_at, ended = excluded.ended,
+        completed = excluded.completed, roster_ids = excluded.roster_ids, mutation_id = excluded.mutation_id,
+        ranked_profiles = excluded.ranked_profiles, player_avatars = excluded.player_avatars
+      WHERE play_court_matches.version = ?
+      RETURNING *
+    `).bind(sessionId, courtIndex, id, JSON.stringify(setup), JSON.stringify(rallies),
+      nextVersion, updatedAt, Number(ended), Number(completed), rosterIds, mutationId, rankedProfiles, playerAvatars, sessionId, key,
+      checkedInKeys.length, sessionId, JSON.stringify(checkedInKeys), Number(action === "start"), rosterIds, sessionId, courtIndex,
+      Number(action === "start"), sessionId, id, courtIndex, sessionId, id, version)];
+    const verifiedWrite = "EXISTS (SELECT 1 FROM play_court_matches WHERE session_id = ? AND court_index = ? AND mutation_id = ?)";
+    function saveFinished(matchId: string, players: string[], ids: string | null, score: LiveMatch["state"]["score"], at: string) {
+      return db!.prepare(`
+        INSERT INTO play_session_games (session_id, id, court_index, roster_ids, players, score_a, score_b, completed_at)
+        SELECT ?, ?, ?, ?, ?, ?, ?, ? WHERE ${verifiedWrite}
+        ON CONFLICT(session_id, id) DO UPDATE SET roster_ids = excluded.roster_ids, players = excluded.players,
+          score_a = excluded.score_a, score_b = excluded.score_b
+      `).bind(sessionId, matchId, courtIndex, ids, JSON.stringify(players), score[0], score[1], at, sessionId, courtIndex, mutationId);
+    }
+    if (current && matchStatus(current) === "Final" && current.id !== id) {
+      changes.push(saveFinished(current.id, current.setup.players, row?.roster_ids ?? null, current.state.score, current.updatedAt));
+    }
+    if (completed) changes.push(saveFinished(id, setup.players, rosterIds, state.score, updatedAt));
+    if (winner !== null && rankedProfiles) {
+      changes.push(db.prepare(`
+        INSERT INTO philsa_ranked_results (session_id, match_id, player_id, won)
+        SELECT ?, ?, profile.id, (CAST(participant.key AS INTEGER) / 2) = ?
+        FROM json_each(?) participant JOIN philsa_guest_profiles profile ON profile.id = participant.value
+        WHERE ${verifiedWrite}
+        ON CONFLICT(session_id, match_id, player_id) DO UPDATE SET won = excluded.won
+      `).bind(sessionId, id, winner, rankedProfiles, sessionId, courtIndex, mutationId));
+    }
+    if (!completed && current?.id === id && matchStatus(current) === "Final") {
+      changes.push(db.prepare(`DELETE FROM play_session_games WHERE session_id = ? AND id = ? AND ${verifiedWrite}`)
+        .bind(sessionId, id, sessionId, courtIndex, mutationId));
+      if (rankedProfiles) {
+        changes.push(db.prepare(`DELETE FROM philsa_ranked_results WHERE session_id = ? AND match_id = ? AND ${verifiedWrite}`)
+          .bind(sessionId, id, sessionId, courtIndex, mutationId));
+      }
+    }
+    const [write] = await db.batch<MatchRow>(changes);
+    const nextRow = write.results[0];
+    if (!nextRow) return fail("This court or lineup changed. Refresh and choose players who are checked in and off court.", 409);
+    return Response.json({ match: displayMatch(nextRow) }, { headers });
+  } catch (error) {
+    console.error("Failed to update a court match", error);
+    return fail("The score could not be updated.", 503);
+  }
+}

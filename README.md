@@ -1,0 +1,44 @@
+# PHILSA Racquet Club
+
+A mobile-first pickleball web app for Saudi Arabia. Players can create a profile, register or choose a club, host and join open play, find Jeddah courts, and record doubles matches.
+
+## Run locally
+
+Use Node.js 22.13 or later. Install the locked dependencies and build once so Wrangler has the local database configuration.
+
+```sh
+npm ci
+npm run build
+node --import ./scripts/sites-env.mjs ./node_modules/wrangler/bin/wrangler.js d1 execute DB --local --config dist/server/wrangler.json --persist-to .wrangler/state --file drizzle/0000_thin_tombstone.sql
+node --import ./scripts/sites-env.mjs ./node_modules/wrangler/bin/wrangler.js d1 execute DB --local --config dist/server/wrangler.json --persist-to .wrangler/state --file drizzle/0001_session_courts.sql
+node --import ./scripts/sites-env.mjs ./node_modules/wrangler/bin/wrangler.js d1 execute DB --local --config dist/server/wrangler.json --persist-to .wrangler/state --file drizzle/0002_live_court_matches.sql
+node --import ./scripts/sites-env.mjs ./node_modules/wrangler/bin/wrangler.js d1 execute DB --local --config dist/server/wrangler.json --persist-to .wrangler/state --file drizzle/0003_guest_player_profiles.sql
+node --import ./scripts/sites-env.mjs ./node_modules/wrangler/bin/wrangler.js d1 execute DB --local --config dist/server/wrangler.json --persist-to .wrangler/state --file drizzle/0004_hosted_play_and_club_banners.sql
+node --import ./scripts/sites-env.mjs ./node_modules/wrangler/bin/wrangler.js d1 execute DB --local --config dist/server/wrangler.json --persist-to .wrangler/state --file drizzle/0005_player_leaderboard.sql
+node --import ./scripts/sites-env.mjs ./node_modules/wrangler/bin/wrangler.js d1 execute DB --local --config dist/server/wrangler.json --persist-to .wrangler/state --file drizzle/0006_end_open_play.sql
+node --import ./scripts/sites-env.mjs ./node_modules/wrangler/bin/wrangler.js d1 execute DB --local --config dist/server/wrangler.json --persist-to .wrangler/state --file drizzle/0007_open_play_price_and_points.sql
+npm run dev
+```
+
+Apply each D1 migration once, in order. Open the local URL printed by Vinext. On a phone, PHILSA can be added to the home screen from the supported browser’s install menu.
+
+## Data
+
+PHILSA uses D1 guest profiles by default. To configure optional Supabase profiles, club listings, and saved match history, run the [Supabase database migration](supabase/migrations/20261203000100_philsa_players_and_clubs.sql), enable anonymous sign-ins in Authentication → Sign In / Providers, and set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` in `.env.local`.
+
+Open-play sessions, court lists, rosters, live scores, and completed session games use Cloudflare D1. The open-play host controls check-in, match lineups, and the shared score. Club banners use the Sites R2 bucket. When Supabase guest sign-ins are unavailable, PHILSA stores guest profiles, club registrations, and saved results in D1 using the browser’s existing guest identity. The profile reads upcoming games from the shared roster. The practice scorekeeper stores its current match on the device. The court directory links to venue contacts and maps for availability and bookings. Session times use Asia/Riyadh.
+
+Leaderboard scores start at 200. A completed match started from the hosted roster with four checked-in D1 player profiles adds 10 points to each winner and subtracts 10 from each opponent. Standings use each player's current profile level and begin with matches played after the feature launches. Beginner includes Novice, and Advanced includes Dink Wizard. Score corrections update the standings, and completed ranked results are kept if the host cancels the session listing.
+
+Open-play details show the host and joined players. Hosts list a price per player in SAR, including free sessions. Players join with their profile and earn 5 points once per session while registered. Leaving or cancelling removes the join bonus. The host's automatically reserved spot and demo sessions carry no join bonus.
+
+Ending a session closes the roster and scorekeeper, marks ongoing matches unfinished, and keeps completed games in the host dashboard. Hosts can reopen the results from **Open play → Hosted by me**.
+
+## Artwork
+
+The club supplied the PHILSA mark. The banner and directory illustration were made with built-in ImageGen and saved in [public/images](public/images).
+
+The bundled portraits use [DiceBear Adventurer](https://www.dicebear.com/styles/adventurer/), based on artwork by Lisa Wischofsky and licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). PHILSA selected the seeds and background colors, removed the SVG metadata, and applies a circular crop in the app.
+
+- `pickleball-hero.jpg` prompt — Create a playful 3D product render of a floating ultramarine pickleball paddle with an off-white stripe, an acid-lime perforated pickleball, and subtle sparkles on a cobalt studio court. Concentrate all objects on the right half and leave the left open for a heading. Use tactile molded rubber, top-left lighting, and no lettering, people, or logos.
+- `jeddah-court.jpg` prompt — Create an editorial overhead photograph of a generic coastal Jeddah pickleball court with an ultramarine playing surface, seafoam apron, white court lines, a net, and palm shadows in warm late-afternoon light. Include no people, signs, or logos.

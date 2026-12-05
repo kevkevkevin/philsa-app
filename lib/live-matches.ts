@@ -1,0 +1,31 @@
+import { maxSessionCourts } from "./play";
+import { gameWinner, type DoublesSetup, type DoublesState, type Team } from "./side-out";
+
+export const liveWindow = 12 * 60 * 60 * 1000;
+
+export type LiveMatch = {
+  id: string;
+  sessionId: string;
+  courtIndex: number;
+  setup: DoublesSetup;
+  state: DoublesState;
+  rallyCount: number;
+  version: number;
+  updatedAt: string;
+  ended: boolean;
+  ranked?: boolean;
+  avatars?: (string | null)[];
+};
+
+export type LiveMatchAction =
+  | { action: "start"; id: string; setup: DoublesSetup; rosterIds?: string[] }
+  | { action: "rally"; id: string; winner: Team }
+  | { action: "undo" | "end"; id: string };
+
+export function matchStatus(match: LiveMatch) {
+  return gameWinner(match.state.score, match.setup.target) !== null ? "Final" : match.ended ? "Ended" : "Live";
+}
+
+export function courtIndexValid(index: unknown): index is number {
+  return typeof index === "number" && Number.isInteger(index) && index >= 0 && index < maxSessionCourts;
+}

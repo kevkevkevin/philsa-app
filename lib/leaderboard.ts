@@ -1,0 +1,34 @@
+import type { PlayerAvatar, PlayerSkill } from "./players";
+
+export const startingPoints = 200;
+export const pointsPerGame = 10;
+export const pointsPerOpenPlay = 5;
+
+export const divisions = {
+  beginner: { label: "Beginner", min: 1, max: 2 },
+  intermediate: { label: "Intermediate", min: 3, max: 3 },
+  advanced: { label: "Advanced", min: 4, max: 5 },
+} as const;
+
+export type Division = keyof typeof divisions;
+
+export function divisionFor(skill: PlayerSkill): Division {
+  return skill < 3 ? "beginner" : skill === 3 ? "intermediate" : "advanced";
+}
+
+export type RankedPlayer = {
+  id: string;
+  name: string;
+  avatar: PlayerAvatar;
+  skill: PlayerSkill;
+  wins: number;
+  losses: number;
+  openPlayPoints: number;
+  points: number;
+};
+
+export type LeaderboardPage = {
+  players: (RankedPlayer & { rank: number })[];
+  me: RankedPlayer | null;
+  hasMore: boolean;
+};

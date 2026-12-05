@@ -1,0 +1,15 @@
+{
+  "id": "/",
+  "name": "PHILSA Racquet Club",
+  "short_name": "PHILSA",
+  "description": "Find pickleball courts and join open play in Jeddah.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#eaf4ff",
+  "theme_color": "#eaf4ff",
+  "icons": [
+    { "src": "/images/app-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/images/app-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

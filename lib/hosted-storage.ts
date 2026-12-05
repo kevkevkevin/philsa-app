@@ -1,0 +1,79 @@
+import type { HostedPlay, RosterPlayer } from "./hosted-play";
+import { matchCategory, skillLevels, type PlayerAvatar } from "./players";
+import type { LiveMatch } from "./live-matches";
+import { scoreGame, type DoublesSetup, type Team } from "./side-out";
+
+export type HostedRow = {
+  id: string; title: string; venue: string; starts_at: string; ended_at: string | null; court: string; courts_json: string; capacity: number; player_count: number;
+};
+export type MatchRow = {
+  id: string; session_id: string; court_index: number; setup: string; rallies: string; version: number;
+  updated_at: string; ended: number; completed: number; roster_ids: string | null; mutation_id: string | null;
+  ranked_profiles: string | null; player_avatars: string | null;
+};
+type RegisteredRow = { player: string; name: string; checked_in_at: string | null; skill_level: number | null; match_category: string | null;
+  profile_id: string | null; avatar: PlayerAvatar | null };
+export type RegisteredPlayer = RosterPlayer & { key: string; profileId: string | null };
+
+export function courtNames(row: Pick<HostedRow, "court" | "courts_json">): string[] {
+  const courts = JSON.parse(row.courts_json) as string[];
+  return courts.length ? courts : [row.court];
+}
+
+export function hostedPlay(row: HostedRow): HostedPlay {
+  return { id: row.id, title: row.title, venue: row.venue, startsAt: row.starts_at, endedAt: row.ended_at,
+    courts: courtNames(row), capacity: row.capacity, playerCount: row.player_count };
+}
+
+export function displayMatch(row: MatchRow): LiveMatch {
+  const setup = JSON.parse(row.setup) as DoublesSetup;
+  const rallies = JSON.parse(row.rallies) as Team[];
+  return {
+    id: row.id, sessionId: row.session_id, courtIndex: row.court_index,
+    setup, state: scoreGame(setup, rallies), rallyCount: rallies.length,
+    version: row.version, updatedAt: row.updated_at, ended: Boolean(row.ended),
+    ranked: Boolean(row.ranked_profiles),
+    avatars: row.player_avatars ? JSON.parse(row.player_avatars) : undefined,
+  };
+}
+
+export async function registeredPlayers(db: D1Database, sessionId: string): Promise<RegisteredPlayer[]> {
+  const { results } = await db.prepare(`
+    SELECT r.player, r.name, r.checked_in_at, CASE WHEN linked.id IS NULL THEN g.id END AS profile_id, coalesce(linked.avatar, g.avatar) AS avatar,
+      coalesce(linked.skill_level, p.skill_level, g.skill_level) AS skill_level,
+      CASE WHEN p.player_key IS NULL THEN g.match_category ELSE p.match_category END AS match_category
+    FROM play_registrations r
+    LEFT JOIN philsa_guest_profiles g ON g.player_key = r.player
+    LEFT JOIN philsa_match_preferences p ON p.player_key = r.player
+    LEFT JOIN philsa_linked_profiles linked ON linked.id = r.linked_profile_id
+    WHERE r.session_id = ? ORDER BY r.joined_at, r.player
+  `).bind(sessionId).all<RegisteredRow>();
+  const used = new Set(results.map((row) => row.name.trim().toLowerCase()));
+  const first = new Set<string>();
+  return Promise.all(results.map(async (row) => {
+    const name = row.name;
+    const canonical = name.trim().toLowerCase();
+    let label = name;
+    if (first.has(canonical)) {
+      let occurrence = 2;
+      do { label = `${name.slice(0, 33)} (${occurrence++})`; } while (used.has(label.trim().toLowerCase()));
+      used.add(label.trim().toLowerCase());
+    }
+    first.add(canonical);
+    const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${sessionId}:${row.player}`));
+    const id = Array.from(new Uint8Array(hash).slice(0, 16), (byte) => byte.toString(16).padStart(2, "0")).join("");
+    return {
+      id, key: row.player, name, label, checkedIn: Boolean(row.checked_in_at), games: 0, playing: false,
+      profileId: row.profile_id, avatar: row.avatar ?? undefined, canRank: Boolean(row.profile_id),
+      skill: skillLevels.find((level) => level.value === row.skill_level)?.value ?? null, category: matchCategory(row.match_category),
+    };
+  }));
+}
+
+export function gameRoster(stored: string | null, names: string[], roster: RosterPlayer[]): (string | null)[] {
+  if (stored) return JSON.parse(stored) as (string | null)[];
+  return names.map((name) => {
+    const candidates = roster.filter((player) => player.name.toLowerCase() === name.trim().toLowerCase() || player.label.toLowerCase() === name.trim().toLowerCase());
+    return candidates.length === 1 ? candidates[0].id : null;
+  });
+}

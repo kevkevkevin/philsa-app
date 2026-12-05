@@ -1,0 +1,254 @@
+"use client";
+
+import { useState, type FormEvent } from "react";
+import { CalendarDays, Clock3, MapPin, Plus, UsersRound, Link2, Minus, Play, Share2, LayoutGrid, Sparkles } from "lucide-react";
+import {
+  displayDate, googleMaps, jeddahDate, jeddahTime, levels, mapTarget, maxSessionCourts, sessionCourts,
+  openPlayPrice, parsePriceHalalas, sessionDateParts, venueQuery, venues, type Session, type SessionAction, type SessionInput, type Venue,
+} from "@/lib/play";
+import { matchStatus, type LiveMatch } from "@/lib/live-matches";
+import { MapPreview } from "./ui";
+import { PlayerPortrait } from "./player-art";
+import { EndSessionButton } from "./end-session";
+import { pointsPerOpenPlay } from "@/lib/leaderboard";
+import type { Player } from "@/lib/players";
+
+export function SessionCard({ session, open, index }: { session: Session; open: () => void; index: number }) {
+  const parts = sessionDateParts(session.startsAt);
+  const spots = session.capacity - session.players.length;
+  const courtCount = sessionCourts(session).length;
+  return (
+    <article className="session-card">
+      <div className="session-top">
+        <div className={`date-tile date-${index % 2}`} aria-label={displayDate(session.startsAt)}>
+          <span>{parts.month}</span><strong>{parts.day}</strong>
+        </div>
+        <div className="session-info">
+          <div className="session-title"><h3>{session.title}</h3>{session.sample && <span className="sample-label">Sample</span>}</div>
+          <div className="session-meta"><MapPin size={15} /> {session.venue}{courtCount > 1 && ` · ${courtCount} courts`}</div>
+          <div className="session-meta"><Clock3 size={15} /> {parts.weekday}, {jeddahTime(session.startsAt)}</div>
+        </div>
+        <span className={`level-pill level-${index % 2}`}>{session.level}</span>
+      </div>
+      <div className="session-bottom">
+        <div className="availability">
+          <div className="avatar-stack" aria-hidden="true">{session.players.slice(0, 3).map((player, i) =>
+            <PlayerPortrait key={i} className="avatar" name={player} avatar={session.roster?.[i]?.avatar} size={27} />)}</div>
+          <span className={spots > 0 && !session.endedAt ? "spots-text" : ""}>{session.endedAt ? "Ended" : session.owned ? "Hosting" : session.joined ? "You’re in" : spots > 0 ? `${spots} spot${spots === 1 ? "" : "s"} left` : "Full"}</span>
+        </div>
+        <div className="session-card-actions">
+          {session.priceHalalas != null && <span className="session-price">{openPlayPrice(session.priceHalalas)}</span>}
+          <button type="button" className="button button-soft" onClick={open}>View session<span className="sr-only">, {session.title}</span></button>
+        </div>
+      </div>
+    </article>
+  );
+}
+
+export function HostForm({ today, name, profileName, venue, save }: {
+  today: string; name: string; profileName?: string; venue?: Venue; save: (input: SessionInput) => Promise<void>;
+}) {
+  const [selected, setSelected] = useState(venue?.id || "");
+  const [capacity, setCapacity] = useState(8);
+  const [courtCount, setCourtCount] = useState(1);
+  const [mapUrl, setMapUrl] = useState(venue ? googleMaps(venueQuery(venue)) : "");
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+  const selectedVenue = venues.find((court) => court.id === selected);
+
+  function chooseVenue(id: string) {
+    setSelected(id);
+    setMapUrl(id ? googleMaps(venueQuery(venues.find((court) => court.id === id)!)) : "");
+  }
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    const date = String(data.get("date"));
+    const time = String(data.get("time"));
+    const starts = new Date(`${date}T${time}:00+03:00`);
+    if (!Number.isFinite(starts.getTime()) || starts.getTime() <= Date.now()) {
+      setError("Choose a start date and time in the future, in Jeddah time.");
+      return;
+    }
+    setSaving(true);
+    setError("");
+    try {
+      await save({
+        title: String(data.get("title")).trim(),
+        host: profileName ?? String(data.get("host")).trim(),
+        courts: Array.from({ length: courtCount }, (_, index) => String(data.get(`court-${index}`) || "").trim() || `Court ${index + 1}`),
+        venue: selectedVenue?.name || String(data.get("venue")).trim(),
+        mapUrl,
+        startsAt: starts.toISOString(),
+        duration: Number(data.get("duration")),
+        level: String(data.get("level")) as SessionInput["level"],
+        capacity: Number(data.get("capacity")),
+        priceHalalas: parsePriceHalalas(String(data.get("price")).trim()),
+        notes: String(data.get("notes")).trim(),
+      });
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not host the session.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <form className="dialog-stack host-form" onSubmit={submit}>
+      <label>Session name<input name="title" placeholder="e.g. Sunset doubles" maxLength={70} required /></label>
+      <div className="field-pair">
+        {profileName ? <p className="host-profile-name">Hosting as <strong>{profileName}</strong></p>
+          : <label>Host name<input name="host" defaultValue={name} placeholder="Your name" maxLength={40} required /></label>}
+        <label>Skill level<select name="level">{levels.map((level) => <option key={level}>{level}</option>)}</select></label>
+      </div>
+      <label>Venue<select value={selected} onChange={(event) => chooseVenue(event.target.value)}>
+        <option value="">Custom location</option>
+        {venues.map((court) => <option key={court.id} value={court.id}>{court.name}</option>)}
+      </select></label>
+      {!selectedVenue && <label>Location name or address<input name="venue" placeholder="e.g. Court name, Jeddah" maxLength={120} required /></label>}
+      <div className="field-pair map-fields">
+        <label><span className="field-label"><Link2 size={15} /> Map link <small>Optional</small></span>
+          <input name="mapUrl" type="url" maxLength={1000} placeholder="https://maps.app.goo.gl/…" value={mapUrl} onChange={(event) => setMapUrl(event.target.value)} />
+        </label>
+        <label>Available courts<select value={courtCount} onChange={(event) => setCourtCount(Number(event.target.value))}>
+          {Array.from({ length: maxSessionCourts }, (_, index) => index + 1).map((count) => <option key={count} value={count}>{count} {count === 1 ? "court" : "courts"}</option>)}
+        </select></label>
+      </div>
+      <fieldset className="host-courts">
+        <legend>Court names <small>Optional</small></legend>
+        <div>{Array.from({ length: courtCount }, (_, index) => <label key={index}>
+          <span className="sr-only">{`Court ${index + 1} number or name`}</span>
+          <input name={`court-${index}`} placeholder={`Court ${index + 1}`} maxLength={40} />
+        </label>)}</div>
+      </fieldset>
+      <div className="field-pair">
+        <label>Date <small>Jeddah time</small><input name="date" type="date" min={jeddahDate()} defaultValue={today} required /></label>
+        <label>Start time<input name="time" type="time" defaultValue="18:00" required /></label>
+      </div>
+      <div className="field-pair">
+        <label>Max players <small>Includes the host</small>
+          <span className="stepper"><button type="button" aria-label="Fewer players" disabled={capacity <= 4} onClick={() => setCapacity(Math.max(4, capacity - 1))}><Minus size={17} /></button>
+            <input name="capacity" type="number" min={4} max={40} value={capacity || ""} onChange={(event) => setCapacity(Number(event.target.value))} required />
+            <button type="button" aria-label="More players" disabled={capacity >= 40} onClick={() => setCapacity(Math.min(40, capacity + 1))}><Plus size={17} /></button></span>
+        </label>
+        <label>Duration<select name="duration" defaultValue="90">
+          <option value="30">30 minutes</option><option value="60">1 hour</option><option value="90">1 hour 30 minutes</option><option value="120">2 hours</option><option value="180">3 hours</option><option value="240">4 hours</option><option value="360">6 hours</option>
+        </select></label>
+      </div>
+      <label>Price per player (SAR) <small>Enter 0 for free play</small>
+        <input name="price" type="number" inputMode="decimal" min={0} step="0.01" defaultValue="0" required />
+      </label>
+      <label>Notes <small>Optional</small><textarea name="notes" maxLength={500} rows={2} placeholder="What should players bring or know?" /></label>
+      {error && <p className="form-error" role="alert">{error}</p>}
+      <button className="button button-primary wide" disabled={saving}><Plus size={18} /> {saving ? "Posting…" : "Post open play"}</button>
+    </form>
+  );
+}
+
+function SessionCourts({ session, matches, startMatch }: { session: Session; matches: LiveMatch[]; startMatch: (courtIndex: number) => void }) {
+  return (
+    <section className="session-courts" aria-labelledby="session-courts-heading">
+      <h3 id="session-courts-heading"><LayoutGrid size={17} /> Courts</h3>
+      <ul>{sessionCourts(session).map((court, index) => {
+        const match = matches.find((item) => item.sessionId === session.id && item.courtIndex === index);
+        const score = match?.state.score;
+        const editable = session.owned && !session.endedAt;
+        const action = editable ? (match && matchStatus(match) !== "Ended" ? "Manage match" : "Set up a match") : "View score";
+        return <li key={index}>
+          <div><strong>{court}</strong>{score && <span className="court-score"> · {score.join("–")}</span>}</div>
+          {(editable || match) && <button className="button button-soft" type="button" onClick={() => startMatch(index)}>
+            <Play size={15} /> {action}<span className="sr-only"> on {court}</span>
+          </button>}
+        </li>;
+      })}</ul>
+    </section>
+  );
+}
+
+export function SessionDetails({ session, player, profileLoading, createProfile, matches, update, startMatch, manage }: {
+  session: Session; player: Player | null; profileLoading: boolean; createProfile: () => void;
+  update: (action: SessionAction) => Promise<void>;
+  startMatch: (courtIndex: number) => void; matches: LiveMatch[]; manage: () => void;
+}) {
+  const [pending, setPending] = useState(false);
+  const [confirmCancel, setConfirmCancel] = useState(false);
+  const [error, setError] = useState("");
+  const [shared, setShared] = useState(false);
+  const venue = venues.find((court) => court.name === session.venue);
+  const mapQuery = mapTarget(session.mapUrl, venue ? venueQuery(venue) : `${session.venue}, Jeddah`);
+  const spots = session.capacity - session.players.length;
+  const canJoin = spots > 0 && !session.endedAt && Date.parse(session.startsAt) > Date.now();
+  const roster = session.roster ?? session.players.map((name) => ({ name, avatar: undefined, host: name === session.host }));
+
+  async function change(action: "join" | "leave" | "cancel") {
+    setPending(true);
+    setError("");
+    try {
+      await update(action);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Try again shortly.");
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function share() {
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      setError("");
+      setShared(true);
+    } catch {
+      setError("Copy the session link from your browser address bar to share it.");
+    }
+  }
+
+  return (
+    <div className="dialog-stack">
+      {session.sample && <p className="sample-note">This is a sample session you can try out.</p>}
+      {session.endedAt && <p className="session-ended-note" role="status">Session ended {displayDate(session.endedAt)} at {jeddahTime(session.endedAt)}.</p>}
+      <div className="location-line"><CalendarDays size={18} /><span>{displayDate(session.startsAt)} · {jeddahTime(session.startsAt)} · {session.duration} min</span></div>
+      <div className="location-line"><MapPin size={18} /><span>{session.venue}</span></div>
+      <div className="location-line"><UsersRound size={18} /><span>Hosted by {session.host} · {session.level}</span></div>
+      {session.notes && <p>{session.notes}</p>}
+      <div className="session-facts">
+        <div><small>Price per player</small><strong>{session.priceHalalas == null ? "Price not listed" : openPlayPrice(session.priceHalalas)}</strong></div>
+        {!!session.myJoinPoints || (!session.sample && !session.joined && canJoin) ?
+          <div className="session-reward"><small>{session.myJoinPoints ? "Join bonus earned" : "Join bonus"}</small>
+            <strong><Sparkles size={17} /> +{session.myJoinPoints || pointsPerOpenPlay} points</strong></div> : null}
+      </div>
+      <section className="form-panel session-roster" aria-labelledby="joined-players">
+        <h3 id="joined-players"><UsersRound size={18} /> Joined players <small>{roster.length}/{session.capacity}</small></h3>
+        {roster.length ? <ul>{roster.map((entry, index) => <li key={index}>
+          <PlayerPortrait avatar={entry.avatar} name={entry.name} size={34} />
+          <strong>{entry.name}</strong>{entry.host && <small>Host</small>}
+        </li>)}</ul> : <p>No players have joined yet.</p>}
+      </section>
+      {error && <p className="form-error" role="alert">{error}</p>}
+      {session.owned || session.joined || session.endedAt ? (
+        <div className="dialog-stack">
+          {session.owned && <button className="button button-primary wide" type="button" onClick={manage}><LayoutGrid size={17} /> {session.endedAt ? "View host dashboard" : "Manage open play"}</button>}
+          {session.owned && !session.endedAt && <EndSessionButton end={() => update("end")} disabled={pending} />}
+          <div className="button-row">
+            {!session.sample && <button className="button button-secondary" type="button" onClick={share}><Share2 size={17} /> {shared ? "Link copied" : "Share session"}</button>}
+            {!session.endedAt && (session.owned ? (
+              <button className="button button-danger" type="button" disabled={pending} onClick={() => confirmCancel ? void change("cancel") : setConfirmCancel(true)}>
+                {confirmCancel ? "Confirm cancellation" : "Cancel session"}
+              </button>
+            ) : <button className="button button-secondary" type="button" disabled={pending} onClick={() => void change("leave")}>Leave session</button>)}
+          </div>
+          {confirmCancel && !session.endedAt && <p className="form-error">Cancel this open play for all registered players?</p>}
+        </div>
+      ) : canJoin ? (
+        <div className="dialog-stack">
+          {player && <p className="location-line">Joining as <strong>{player.display_name}</strong></p>}
+          <button className="button button-primary wide" type="button" disabled={pending || profileLoading} onClick={player ? () => void change("join") : createProfile}>
+            <UsersRound size={18} /> {pending ? "Joining…" : profileLoading ? "Loading your profile…" : player ? "Join open play" : "Create a profile to join"}
+          </button>
+        </div>
+      ) : <p className="sample-note">{spots === 0 ? "All spots are filled." : "This session has already started."}</p>}
+      <MapPreview query={mapQuery} link={session.mapUrl} name={session.venue} />
+      <SessionCourts session={session} matches={matches} startMatch={startMatch} />
+    </div>
+  );
+}
