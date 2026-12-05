@@ -2,11 +2,12 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { makeUsername, playerFields, type Club, type ClubRoster, type MatchResult, type Player, type PlayerFields } from "@/lib/players";
+import type { PlayerStatus } from "@/lib/moderation";
 
 const matchesPerPage = 12;
 export type AccountAction = "signup" | "login" | "logout";
-type PlayerData = { player: Player | null; clubs: Club[]; signedIn: boolean; authEnabled: boolean };
-const emptyData: PlayerData = { player: null, clubs: [], signedIn: false, authEnabled: false };
+type PlayerData = { player: Player | null; clubs: Club[]; signedIn: boolean; authEnabled: boolean; status: PlayerStatus | null };
+const emptyData: PlayerData = { player: null, clubs: [], signedIn: false, authEnabled: false, status: null };
 
 async function request<T>(path: string, body?: unknown, signal?: AbortSignal) {
   const response = await fetch(path, body ? {
@@ -24,11 +25,13 @@ export function usePlayerData() {
   const [loading, setLoading] = useState(true);
   const [profileError, setProfileError] = useState("");
   const [clubError, setClubError] = useState("");
+  const [admin, setAdmin] = useState(false);
   const { player, authEnabled, signedIn } = state;
 
   const load = useCallback(async () => {
     const data = await request<PlayerData>(playerPath);
     setState(data);
+    setAdmin(data.signedIn && await request<{ allowed: boolean }>("/api/admin?section=access").then((reply) => reply.allowed, () => false));
     return data;
   }, []);
 
@@ -50,7 +53,9 @@ export function usePlayerData() {
   async function authenticate(action: AccountAction, credentials?: { email: string; password: string }) {
     const result = await request<{ signedIn: boolean }>("/api/account", { action, ...credentials });
     setProfileError("");
-    if (!result.signedIn) setState((previous) => ({ ...previous, player: null, signedIn: false, clubs: previous.clubs.map((club) => ({ ...club, owned: false })) }));
+    setAdmin(false);
+    if (!result.signedIn) setState((previous) => ({ ...previous, player: null, signedIn: false, status: null,
+      clubs: previous.clubs.filter((club) => !club.status || club.status === "approved").map((club) => ({ ...club, owned: false })) }));
     const updated = await reloadPlayer();
     return { player: updated?.player ?? null, signedIn: result.signedIn };
   }
@@ -79,7 +84,7 @@ export function usePlayerData() {
     return club;
   }
 
-  return { ...state, loading, canCreateProfile: !loading && !profileError && (!authEnabled || signedIn), profileError, clubError,
+  return { ...state, admin, loading, canCreateProfile: !loading && !profileError && state.status !== "banned" && (!authEnabled || signedIn), profileError, clubError,
     reloadPlayer, reloadClubs, savePlayer, registerClub, uploadBanner, authenticate };
 }
 

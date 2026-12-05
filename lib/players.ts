@@ -1,3 +1,5 @@
+import type { ClubStatus } from "./moderation";
+
 export const skillLevels = [
   { value: 1, name: "Novice", detail: "New paddle, first rallies." },
   { value: 2, name: "Beginner", detail: "Getting the hang of the game." },
@@ -41,6 +43,7 @@ export type Club = {
   website: string | null;
   bannerUrl?: string;
   owned?: boolean;
+  status?: ClubStatus;
 };
 
 export type ClubMember = Pick<Player, "id" | "display_name" | "username" | "avatar">;

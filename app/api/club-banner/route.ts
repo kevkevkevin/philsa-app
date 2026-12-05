@@ -40,11 +40,18 @@ export async function GET(request: Request) {
   const id = new URL(request.url).searchParams.get("club");
   if (!id || !uuidPattern.test(id)) return new Response(null, { status: 404 });
   if (!DB || !BUCKET) return new Response(null, { status: 503 });
-  const row = await DB.prepare("SELECT banner_key FROM philsa_guest_clubs WHERE id = ?").bind(id).first<{ banner_key: string | null }>();
+  const row = await DB.prepare("SELECT banner_key, moderation_status FROM philsa_guest_clubs WHERE id = ?")
+    .bind(id).first<{ banner_key: string | null; moderation_status: string }>();
   if (!row?.banner_key) return new Response(null, { status: 404 });
+  if (row.moderation_status !== "approved") {
+    const { key } = await sessionPlayer(DB, request);
+    if (!key || !await DB.prepare("SELECT 1 FROM philsa_guest_clubs WHERE id = ? AND created_by = ?").bind(id, key).first()) {
+      return new Response(null, { status: 404, headers: { "Cache-Control": "no-store" } });
+    }
+  }
   const object = await BUCKET.get(row.banner_key);
   if (!object) return new Response(null, { status: 404 });
-  const headers = new Headers({ "Cache-Control": "private, max-age=300", "X-Content-Type-Options": "nosniff",
+  const headers = new Headers({ "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
     "Content-Type": object.contentType, ETag: object.etag });
   return new Response(object.body, { headers });
 }

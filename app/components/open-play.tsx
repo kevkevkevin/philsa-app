@@ -3,8 +3,8 @@
 import { useState, type FormEvent } from "react";
 import { CalendarDays, Clock3, MapPin, Plus, UsersRound, Link2, Minus, Share2, LayoutGrid, Sparkles } from "lucide-react";
 import {
-  displayDate, googleMaps, jeddahDate, jeddahTime, levels, mapTarget, maxSessionCourts, sessionCourts,
-  openPlayPrice, parsePriceHalalas, sessionDateParts, venueQuery, venues, type Session, type SessionAction, type SessionInput, type Venue,
+  displayDate, jeddahDate, jeddahTime, levels, mapTarget, maxSessionCourts, sessionCourts,
+  openPlayPrice, parsePriceHalalas, sessionDateParts, venueMapUrl, venueQuery, type Session, type SessionAction, type SessionInput, type Venue,
 } from "@/lib/play";
 import type { LiveMatch } from "@/lib/live-matches";
 import { MapPreview } from "./ui";
@@ -46,20 +46,21 @@ export function SessionCard({ session, open, index }: { session: Session; open: 
   );
 }
 
-export function HostForm({ today, name, profileName, venue, save }: {
-  today: string; name: string; profileName?: string; venue?: Venue; save: (input: SessionInput) => Promise<void>;
+export function HostForm({ today, name, profileName, venue, venues, save }: {
+  today: string; name: string; profileName?: string; venue?: Venue; venues: Venue[]; save: (input: SessionInput) => Promise<void>;
 }) {
   const [selected, setSelected] = useState(venue?.id || "");
   const [capacity, setCapacity] = useState(8);
   const [courtCount, setCourtCount] = useState(1);
-  const [mapUrl, setMapUrl] = useState(venue ? googleMaps(venueQuery(venue)) : "");
+  const [mapUrl, setMapUrl] = useState(venue ? venueMapUrl(venue) : "");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const selectedVenue = venues.find((court) => court.id === selected);
 
   function chooseVenue(id: string) {
     setSelected(id);
-    setMapUrl(id ? googleMaps(venueQuery(venues.find((court) => court.id === id)!)) : "");
+    const next = venues.find((court) => court.id === id);
+    setMapUrl(next ? venueMapUrl(next) : "");
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -147,11 +148,12 @@ export function HostForm({ today, name, profileName, venue, save }: {
   );
 }
 
-export function SessionDetails({ session, player, profileLoading, needsAccount, createProfile, matches, scoresLoading, canScore, update, openCourt, manage }: {
+export function SessionDetails({ session, player, profileLoading, needsAccount, restriction, venues, createProfile, matches, scoresLoading, canScore, update, openCourt, manage }: {
   session: Session; player: Player | null; profileLoading: boolean; needsAccount: boolean; createProfile: () => void;
   update: (action: SessionAction) => Promise<void>;
   openCourt: (courtIndex: number, match?: LiveMatch) => void; matches: LiveMatch[]; manage: () => void;
   scoresLoading: boolean; canScore: boolean;
+  restriction: string; venues: Venue[];
 }) {
   const [pending, setPending] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
@@ -227,7 +229,7 @@ export function SessionDetails({ session, player, profileLoading, needsAccount, 
           </div>
           {confirmCancel && !session.endedAt && <p className="form-error">Cancel this open play for all registered players?</p>}
         </div>
-      ) : canJoin ? (
+      ) : canJoin && restriction ? <p className="sample-note">{restriction}</p> : canJoin ? (
         <div className="dialog-stack">
           {player && <p className="location-line">Joining as <strong>{player.display_name}</strong></p>}
           <button className="button button-primary wide" type="button" disabled={pending || profileLoading} onClick={player ? () => void change("join") : createProfile}>

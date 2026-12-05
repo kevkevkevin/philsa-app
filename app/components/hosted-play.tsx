@@ -56,12 +56,12 @@ function Roster({ roster, changing, checkIn, heading }: {
             <small>{level ? `${level.value}.0 ${level.name}` : "Unrated"}{player.category ? ` · ${matchCategoryLabels[player.category]}` : ""}</small></div>
         </div>
         <div className="host-player-stats"><span className={player.playing || player.checkedIn ? "is-here" : ""}>
-          {player.playing ? "On court" : player.checkedIn ? "Arrived" : "Not arrived"}</span>
+          {player.playing ? "On court" : player.eligible === false ? "Unavailable" : player.checkedIn ? "Arrived" : "Not arrived"}</span>
           <strong>{player.games} {player.games === 1 ? "game" : "games"}</strong>
         </div>
         {checkIn && <button type="button" className={`button ${player.checkedIn ? "button-secondary" : "button-soft"}`}
           aria-label={`${player.checkedIn ? "Undo check-in for" : "Check in"} ${player.label}`}
-          onClick={() => checkIn(player)} disabled={player.playing || !!changing}>
+          onClick={() => checkIn(player)} disabled={player.playing || !!changing || (player.eligible === false && !player.checkedIn)}>
           {changing === player.id ? "Saving…" : player.checkedIn ? <><Check size={15} /> Undo check-in</> : "Check in"}
         </button>}
       </li>;
@@ -123,8 +123,8 @@ function MatchBuilder({ data, selectedCourt, selectCourt, heading, pending, star
               setChosen((current) => current.map((value, i) => i === index ? event.target.value : value))}>
               <option value="">Choose player</option>
               {data.roster.filter((player) => (!category || player.category === category) && (player.id === chosen[index] || !chosen.includes(player.id)))
-                .map((player) => <option value={player.id} key={player.id} disabled={!player.checkedIn || player.playing}>
-                  {player.label} · {player.games} {player.games === 1 ? "game" : "games"}{player.playing ? " · On court" : !player.checkedIn ? " · Check in first" : ""}
+                .map((player) => <option value={player.id} key={player.id} disabled={player.eligible === false || !player.checkedIn || player.playing}>
+                  {player.label} · {player.games} {player.games === 1 ? "game" : "games"}{player.eligible === false ? " · Unavailable" : player.playing ? " · On court" : !player.checkedIn ? " · Check in first" : ""}
                 </option>)}
             </select></label>;
           })}
@@ -254,7 +254,8 @@ export function HostedPlayDashboard({ id, initialCourt, back, start, score, end 
         <label>Session scorer<select value={data.scorerId ?? ""} onChange={(event) => void assignScorer(event.target.value)}
           disabled={assigning} aria-describedby="scorer-help">
           <option value="">Host only</option>
-          {data.roster.filter((player) => !player.host).map((player) => <option key={player.id} value={player.id}>{player.label}</option>)}
+          {data.roster.filter((player) => !player.host && (player.eligible !== false || player.id === data.scorerId))
+            .map((player) => <option key={player.id} value={player.id} disabled={player.eligible === false}>{player.label}{player.eligible === false ? " · Unavailable" : ""}</option>)}
         </select></label>
         <p id="scorer-help" role={assigning ? "status" : undefined}>{assigning ? "Updating scoring access…" : "Choose a registered player to help keep score on any court."}</p>
       </section>}

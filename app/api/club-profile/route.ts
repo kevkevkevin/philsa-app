@@ -18,16 +18,19 @@ export async function GET(request: Request) {
   if (!id || !uuidPattern.test(id)) return fail("Club could not be found.", 404);
   if (!Number.isSafeInteger(offset) || offset < 0) return fail("Invalid members page.", 400);
   try {
+    const { key } = await sessionPlayer(db, request);
+    const members = `FROM philsa_guest_profiles p LEFT JOIN philsa_accounts a ON a.player_key = p.player_key
+      WHERE p.club_id = ? AND coalesce(a.moderation_status, 'approved') = 'approved'`;
     const [leadership, { results }, count] = await Promise.all([
       id === foundingClub.id ? null : db.prepare(`
         SELECT p.id, p.display_name, p.username, p.avatar FROM philsa_guest_clubs c
         JOIN philsa_guest_profiles owner ON owner.player_key = c.created_by
         JOIN philsa_guest_profiles p ON p.id = coalesce(c.chairman_id, owner.id)
-        WHERE c.id = ?
-      `).bind(id).first<ClubMember>(),
-      db.prepare(`SELECT id, display_name, username, avatar FROM philsa_guest_profiles WHERE club_id = ?
-        ORDER BY display_name COLLATE NOCASE, id LIMIT ? OFFSET ?`).bind(id, pageSize, offset).all<ClubMember>(),
-      db.prepare("SELECT count(*) AS total FROM philsa_guest_profiles WHERE club_id = ?").bind(id).first<{ total: number }>(),
+        WHERE c.id = ? AND (c.moderation_status = 'approved' OR c.created_by = ?)
+      `).bind(id, key ?? "").first<ClubMember>(),
+      db.prepare(`SELECT p.id, p.display_name, p.username, p.avatar ${members}
+        ORDER BY p.display_name COLLATE NOCASE, p.id LIMIT ? OFFSET ?`).bind(id, pageSize, offset).all<ClubMember>(),
+      db.prepare(`SELECT count(*) AS total ${members}`).bind(id).first<{ total: number }>(),
     ]);
     if (id !== foundingClub.id && !leadership) return fail("Club could not be found.", 404);
     const total = count?.total ?? 0;

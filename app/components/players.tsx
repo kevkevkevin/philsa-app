@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useState, type FormEvent } from "react";
-import { CalendarDays, Check, ChevronRight, CircleDot, ExternalLink, ImagePlus, LockKeyhole, LogOut, MapPin, Pencil, Plus, Search, Smartphone, Sparkles, Trophy, UserRound, UsersRound } from "lucide-react";
+import { CalendarDays, Check, ChevronRight, CircleDot, ExternalLink, ImagePlus, LockKeyhole, LogOut, MapPin, Pencil, Plus, Search, ShieldCheck, Smartphone, Sparkles, Trophy, UserRound, UsersRound } from "lucide-react";
 import { loadMatchHistory } from "@/hooks/use-player-data";
 import { displayDate, jeddahTime, sessionCourtLabel, type Session } from "@/lib/play";
 import { bannerMimeTypes, bannerUploadLimit } from "@/lib/club-banners";
@@ -50,7 +50,8 @@ function ClubSelect({ clubs, value, onChange }: { clubs: Club[]; value: string |
     <label>Your club <small>Optional</small>
       <select value={value || ""} onChange={(event) => onChange(event.target.value || null)}>
         <option value="">No club yet</option>
-        {clubs.map((club) => <option key={club.id} value={club.id}>{club.name} · {club.city}</option>)}
+        {value && !clubs.some((club) => club.id === value) && <option value={value}>Club unavailable</option>}
+        {clubs.filter((club) => !club.status || club.status === "approved" || club.id === value).map((club) => <option key={club.id} value={club.id}>{club.name} · {club.city}</option>)}
       </select>
     </label>
   );
@@ -258,10 +259,11 @@ function ProfileHistory({ playerId }: { playerId: string }) {
   );
 }
 
-export function PlayerProfile({ player, club, sessions, loading, canCreateProfile, error, edit, start, openSession, openClub, browsePlay, browseClubs, retry, install, openLeaderboard, scoreRevision, logIn, signUp, logOut, signingOut }: {
+export function PlayerProfile({ player, club, sessions, loading, canCreateProfile, error, restriction, canEdit, admin, edit, start, openSession, openClub, browsePlay, browseClubs, retry, install, openLeaderboard, scoreRevision, logIn, signUp, logOut, signingOut }: {
   player: Player | null; club?: Club; sessions: Session[]; loading: boolean; canCreateProfile: boolean; error: string; edit: () => void; start: () => void;
   openSession: (id: string) => void; browsePlay: () => void; browseClubs: () => void; retry: () => void; install: () => void; openLeaderboard: () => void;
   openClub: (club: Club) => void;
+  restriction: string; canEdit: boolean; admin?: () => void;
   scoreRevision: number;
   logIn?: () => void; signUp?: () => void; logOut?: () => void; signingOut: boolean;
 }) {
@@ -270,15 +272,16 @@ export function PlayerProfile({ player, club, sessions, loading, canCreateProfil
       <header className="screen-heading"><div><p className="section-kicker"><UserRound size={17} /> PLAYER PROFILE</p><h1>Your profile</h1></div></header>
       <div className="empty">
         <UserRound size={28} />
-        <h3>{loading ? "Loading your profile…" : error || (canCreateProfile ? "Make yourself at home" : "You’re playing as a guest")}</h3>
-        {!loading && !error && <p>{logIn ? "Log in to keep your profile, games, and points on any device." : canCreateProfile ? "Set your skill level and club, then track your upcoming sessions and match results." : "Use a guest name when you host or join open play."}</p>}
+        <h3>{loading ? "Loading your profile…" : error || (restriction ? "Account status" : canCreateProfile ? "Make yourself at home" : "You’re playing as a guest")}</h3>
+        {!loading && !error && <p>{restriction || (logIn ? "Log in to keep your profile, games, and points on any device." : canCreateProfile ? "Set your skill level and club, then track your upcoming sessions and match results." : "Use a guest name when you host or join open play.")}</p>}
         {!loading && !error && logIn && signUp ? <div className="button-row">
           <button className="button button-primary" type="button" onClick={logIn}>Log in</button>
           <button className="button button-secondary" type="button" onClick={signUp}>Sign up</button>
-        </div> : !loading && <button className="button button-primary" type="button" onClick={error ? retry : start}>
+        </div> : !loading && (canEdit || error) && <button className="button button-primary" type="button" onClick={error ? retry : start}>
           {error ? "Try again" : canCreateProfile ? "Create my profile" : "Edit guest name"}
         </button>}
         {logOut && <button className="text-link" type="button" onClick={logOut} disabled={signingOut}>{signingOut ? "Logging out…" : "Log out"}</button>}
+        {admin && <button className="button button-secondary" type="button" onClick={admin}><ShieldCheck size={17} /> Administration</button>}
       </div>
     </section>
   );
@@ -290,7 +293,7 @@ export function PlayerProfile({ player, club, sessions, loading, canCreateProfil
     <section className="screen">
       <header className="screen-heading profile-heading">
         <div><p className="section-kicker"><UserRound size={17} /> PLAYER PROFILE</p><h1>Your profile</h1></div>
-        <button className="button button-secondary" type="button" onClick={edit}><Pencil size={17} /> Edit profile</button>
+        {canEdit && <button className="button button-secondary" type="button" onClick={edit}><Pencil size={17} /> Edit profile</button>}
       </header>
       <div className="profile-banner">
         <PlayerPortrait className="profile-portrait" avatar={player.avatar} size={78} />
@@ -299,6 +302,7 @@ export function PlayerProfile({ player, club, sessions, loading, canCreateProfil
           <div className="profile-tags"><span><CircleDot size={15} /> {skill?.value}.0 {skill?.name}</span><span><MapPin size={15} /> {player.city}, Saudi Arabia</span></div>
         </div>
       </div>
+      {restriction && <div className="load-error" role="status"><span>{restriction}</span><button className="text-link" type="button" onClick={retry}>Check account status</button></div>}
       <RankingCard key={player.id} player={player} open={openLeaderboard} scoreRevision={scoreRevision} />
       <div className="profile-grid">
         <section className="form-panel profile-panel">
@@ -320,6 +324,7 @@ export function PlayerProfile({ player, club, sessions, loading, canCreateProfil
         <ProfileHistory key={player.id} playerId={player.id} />
       </div>
       <div className="button-row profile-install">
+        {admin && <button className="button button-secondary" type="button" onClick={admin}><ShieldCheck size={17} /> Administration</button>}
         <button className="button button-secondary" type="button" onClick={install}><Smartphone size={17} /> Install PHILSA</button>
         {logOut && <button className="button button-secondary" type="button" onClick={logOut} disabled={signingOut}><LogOut size={17} /> {signingOut ? "Logging out…" : "Log out"}</button>}
       </div>
@@ -327,9 +332,10 @@ export function PlayerProfile({ player, club, sessions, loading, canCreateProfil
   );
 }
 
-export function ClubDirectory({ clubs, player, error, retry, register, select, open }: {
+export function ClubDirectory({ clubs, player, restriction, error, retry, register, select, open }: {
   clubs: Club[]; player: Player | null; error: string; retry: () => void; register: () => void; select: (club: Club) => Promise<void>;
   open: (club: Club) => void;
+  restriction: string;
 }) {
   const [search, setSearch] = useState("");
   const [saving, setSaving] = useState<string | null>(null);
@@ -349,7 +355,7 @@ export function ClubDirectory({ clubs, player, error, retry, register, select, o
     <section className="screen">
       <header className="screen-heading club-heading">
         <div><p className="section-kicker"><UsersRound size={17} /> SAUDI ARABIA</p><h1>Pickleball clubs</h1><p>Find your club or add one to the directory.</p></div>
-        <button className="button button-primary" type="button" onClick={register}><Plus size={19} /> Register a club</button>
+        {!restriction && <button className="button button-primary" type="button" onClick={register}><Plus size={19} /> Register a club</button>}
       </header>
       <div className="filter-bar"><label className="search-box"><Search size={19} />
         <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search by club or city" aria-label="Search clubs" /></label></div>
@@ -363,9 +369,10 @@ export function ClubDirectory({ clubs, player, error, retry, register, select, o
             <span className="club-card-title">{club.name}<ChevronRight size={18} /></span>
           </button></h2><p className="club-location"><MapPin size={15} /> {club.city}, Saudi Arabia</p>
           {club.description && <p>{club.description}</p>}
+          {club.status && club.status !== "approved" && <span className={`admin-badge admin-${club.status}`}>{club.status === "pending" ? "Pending approval" : "Registration rejected"}</span>}
           <div className="button-row">
             {player?.club_id === club.id ? <span className="club-member"><Check size={16} /> My club</span>
-              : <button className="button button-soft" type="button" disabled={!!saving} onClick={() => void choose(club)}>{saving === club.id ? "Saving…" : "Set as my club"}</button>}
+              : (!club.status || club.status === "approved") && <button className="button button-soft" type="button" disabled={!!saving} onClick={() => void choose(club)}>{saving === club.id ? "Saving…" : "Set as my club"}</button>}
             {club.website && <a className="button button-secondary" href={club.website} target="_blank" rel="noopener noreferrer"><ExternalLink size={15} /> Club link</a>}
           </div>
         </article>)}
@@ -403,6 +410,7 @@ export function ClubProfile({ club, upload }: { club: Club; upload: (file: File)
         {club.id === foundingClub.id ? <img src="/images/philsa-mark.png" alt="" width={84} height={84} /> : <UsersRound size={42} />}
       </div>}
     {club.description && <p>{club.description}</p>}
+    {club.status && club.status !== "approved" && <p className="sample-note">{club.status === "pending" ? "This club will appear in the directory after approval." : "This club registration was rejected."}</p>}
     {club.website && <a className="text-link" href={club.website} target="_blank" rel="noopener noreferrer"><ExternalLink size={16} /> Club website</a>}
     {club.owned && <details className="club-banner-tools">
       <summary>Manage banner</summary>

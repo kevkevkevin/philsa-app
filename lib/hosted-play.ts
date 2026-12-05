@@ -24,6 +24,7 @@ export type RosterPlayer = {
   avatar?: PlayerAvatar;
   canRank?: boolean;
   host?: boolean;
+  eligible?: boolean;
 };
 
 export type HostedCourt = { index: number; name: string; version: number; status: "Ready" | "Live" | "Final" | "Ended"; match?: LiveMatch; score?: LiveMatch["state"]["score"] };
@@ -33,7 +34,7 @@ export type HostedDashboard = { session: HostedPlay; roster: RosterPlayer[]; cou
 export const rosterIdPattern = /^[0-9a-f]{32}$/;
 
 export function availablePlayers(roster: RosterPlayer[], category: MatchCategory | "") {
-  return roster.filter((player) => player.checkedIn && !player.playing && (!category || player.category === category));
+  return roster.filter((player) => player.eligible !== false && player.checkedIn && !player.playing && (!category || player.category === category));
 }
 
 const rating = (player: RosterPlayer) => player.skill ?? 3;

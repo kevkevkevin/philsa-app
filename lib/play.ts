@@ -61,6 +61,7 @@ export type Venue = {
   name: string;
   neighborhood: string;
   address: string;
+  city?: string;
   type: string;
   description: string;
   phone: string;
@@ -69,6 +70,7 @@ export type Venue = {
   sourceLabel: string;
   whatsapp?: string;
   coordinates?: string;
+  mapUrl?: string;
 };
 
 export const venues: Venue[] = [
@@ -123,7 +125,11 @@ export function sessionDateParts(startsAt: string) {
 }
 
 export function venueQuery(venue: Venue) {
-  return venue.coordinates || [venue.name, venue.address].join(", ");
+  return venue.coordinates || [venue.name, venue.address, venue.city ?? "Jeddah"].join(", ");
+}
+
+export function venueMapUrl(venue: Venue) {
+  return venue.mapUrl || googleMaps(venueQuery(venue));
 }
 
 export function googleMaps(query: string) {

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { CalendarDays, MapPin, Phone, X, ExternalLink, MessageCircle } from "lucide-react";
-import { googleMaps, venueQuery, type Venue } from "@/lib/play";
+import { venueMapUrl, venueQuery, type Venue } from "@/lib/play";
 
 export function Dialog({ title, description, children, onClose, scorekeeper = false }: {
   title: string; description?: string; children: ReactNode; onClose: () => void; scorekeeper?: boolean;
@@ -52,14 +52,14 @@ export function VenueDetails({ venue, host }: { venue: Venue; host: () => void }
   return (
     <div className="dialog-stack">
       <div className="location-line"><MapPin size={19} /><span>{venue.address}</span></div>
-      <p>{venue.description}</p>
-      <MapPreview query={query} link={googleMaps(query)} name={venue.name} />
-      <div className="contact-box">
+      {venue.description && <p>{venue.description}</p>}
+      <MapPreview query={query} link={venueMapUrl(venue)} name={venue.name} />
+      {(venue.telephone || venue.whatsapp) && <div className="contact-box">
         <div><strong>Venue bookings</strong><span>Contact the venue to check open slots.</span></div>
-        <a href={`tel:${venue.telephone}`} className="button button-secondary"><Phone size={17} /> {venue.phone}</a>
+        {venue.telephone && <a href={`tel:${venue.telephone}`} className="button button-secondary"><Phone size={17} /> {venue.phone}</a>}
         {venue.whatsapp && <a href={venue.whatsapp} className="button button-secondary" target="_blank" rel="noopener noreferrer"><MessageCircle size={17} /> WhatsApp</a>}
-      </div>
-      <a className="text-link" href={venue.link} target="_blank" rel="noopener noreferrer">{venue.sourceLabel} <ExternalLink size={15} /></a>
+      </div>}
+      {venue.link && <a className="text-link" href={venue.link} target="_blank" rel="noopener noreferrer">{venue.sourceLabel} <ExternalLink size={15} /></a>}
       <button type="button" className="button button-primary wide" onClick={host}><CalendarDays size={18} /> Host open play here</button>
     </div>
   );

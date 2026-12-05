@@ -1,6 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import { getDatabase } from "@/db/runtime";
-import { authConfig, beginAccountSession, endAccountSession } from "@/lib/account";
+import { authConfig, beginAccountSession, endAccountSession, setAdminToken } from "@/lib/account";
 import { isAppJson, uuidPattern } from "@/lib/guest";
 
 export const dynamic = "force-dynamic";
@@ -41,7 +41,10 @@ export async function POST(request: Request) {
       return fail(signup ? "The account couldn’t be created. Check your email and password." : "The email or password is incorrect.", 401);
     }
     if (!data.session) return fail("This account could not be signed in. Try logging in.", 409);
-    await beginAccountSession(db, request, data.user.id, headers);
+    const admin = !data.user.is_anonymous && data.user.app_metadata?.philsa_admin === true;
+    await beginAccountSession(db, request, data.user.id, data.user.email ?? email, admin, headers);
+    if (admin) setAdminToken(headers, request, data.session.access_token, Math.max(1, Math.min(data.session.expires_in, 3600)));
+    else setAdminToken(headers, request);
     return Response.json({ signedIn: true }, { status: signup ? 201 : 200, headers });
   } catch {
     return fail("Account sign-in is temporarily unavailable.", 503);

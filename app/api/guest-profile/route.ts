@@ -3,6 +3,7 @@ import { isAppJson, uuidPattern } from "@/lib/guest";
 import { authConfig, sessionPlayer } from "@/lib/account";
 import { clubBannerUrl } from "@/lib/club-banners";
 import { foundingClub } from "@/lib/clubs";
+import { playerStatusMessage } from "@/lib/moderation";
 import { matchCategory, nameLockDays, playerFields, skillLevels, type Club, type MatchResult, type Player, type PlayerFields } from "@/lib/players";
 import { gameWinner, targets, type DoublesSetup } from "@/lib/side-out";
 
@@ -16,24 +17,26 @@ export async function GET(request: Request) {
   if (!db) return fail("Player profiles are unavailable.", 503);
   const { searchParams } = new URL(request.url);
   try {
-    const { key, signedIn } = await sessionPlayer(db, request);
+    const { key, accountKey, status, signedIn } = await sessionPlayer(db, request);
+    const profileKey = accountKey ?? key;
     if (searchParams.has("offset")) {
-      if (!key) return fail("Open your profile first.", 401);
+      if (!profileKey) return fail("Open your profile first.", 401);
       const offset = Number(searchParams.get("offset"));
       if (!Number.isSafeInteger(offset) || offset < 0) return fail("Invalid history page.", 400);
       const { results } = await db.prepare(`
         SELECT result FROM philsa_guest_match_history WHERE player_key = ? ORDER BY played_at DESC, id DESC LIMIT 13 OFFSET ?
-      `).bind(key, offset).all<{ result: string }>();
+      `).bind(profileKey, offset).all<{ result: string }>();
       return Response.json({ history: results.map(({ result }) => JSON.parse(result)) }, { headers });
     }
     const [player, clubs, preferences] = await Promise.all([
-      key ? db.prepare(`SELECT ${columns} FROM philsa_guest_profiles WHERE player_key = ?`).bind(key).first<Player>() : null,
-      db.prepare("SELECT id, name, city, description, website, banner_key, created_by = ? AS owned FROM philsa_guest_clubs ORDER BY name, city")
-        .bind(key ?? "").all<Omit<Club, "owned"> & { banner_key: string | null; owned: number }>(),
-      key ? db.prepare("SELECT skill_level, match_category FROM philsa_match_preferences WHERE player_key = ?").bind(key)
+      profileKey ? db.prepare(`SELECT ${columns} FROM philsa_guest_profiles WHERE player_key = ?`).bind(profileKey).first<Player>() : null,
+      db.prepare(`SELECT id, name, city, description, website, banner_key, moderation_status AS status, created_by = ? AS owned
+        FROM philsa_guest_clubs WHERE moderation_status = 'approved' OR created_by = ? ORDER BY name, city`)
+        .bind(key ?? "", key ?? "").all<Omit<Club, "owned"> & { banner_key: string | null; owned: number }>(),
+      profileKey ? db.prepare("SELECT skill_level, match_category FROM philsa_match_preferences WHERE player_key = ?").bind(profileKey)
         .first<Pick<PlayerFields, "skill_level" | "match_category">>() : null,
     ]);
-    return Response.json({ player, signedIn, authEnabled: Boolean(authConfig()), preferences, clubs: [foundingClub, ...clubs.results.map(({ banner_key, owned, ...club }) =>
+    return Response.json({ player, signedIn, status, authEnabled: Boolean(authConfig()), preferences, clubs: [foundingClub, ...clubs.results.map(({ banner_key, owned, ...club }) =>
       ({ ...club, owned: Boolean(owned), bannerUrl: banner_key ? clubBannerUrl(club.id, banner_key) : undefined }))] }, { headers });
   } catch (error) {
     console.error("Failed to load guest profile data", error);
@@ -68,8 +71,9 @@ export async function POST(request: Request) {
   if (!body?.input || typeof body.input !== "object") return fail("Invalid request.", 400);
   const { action, input } = body;
   try {
-    const { key } = await sessionPlayer(db, request);
-    if (!key) return fail("Log in before saving your profile.", 401);
+    const access = await sessionPlayer(db, request);
+    const key = access.key ?? (action === "save" && access.status === "pending" ? access.accountKey : undefined);
+    if (!key) return fail(access.signedIn ? playerStatusMessage(access.status) : "Log in before saving your profile.", access.signedIn ? 403 : 401);
     if (action === "save") {
       let fields: PlayerFields;
       try {
@@ -80,8 +84,9 @@ export async function POST(request: Request) {
           match_category: matchCategory(input.match_category),
         });
       } catch (error) { return fail(error instanceof Error ? error.message : "Check your profile details.", 400); }
-      if (fields.club_id !== null && fields.club_id !== foundingClub.id &&
-          !await db.prepare("SELECT id FROM philsa_guest_clubs WHERE id = ?").bind(fields.club_id).first()) {
+      if (fields.club_id !== null && fields.club_id !== foundingClub.id && !await db.prepare(`SELECT id FROM philsa_guest_clubs
+        WHERE id = ? AND (moderation_status = 'approved' OR id = (SELECT club_id FROM philsa_guest_profiles WHERE player_key = ?))`)
+        .bind(fields.club_id, key).first()) {
         return fail("Choose a club from the directory or leave the club blank.", 400);
       }
       const now = new Date();
@@ -126,8 +131,8 @@ export async function POST(request: Request) {
       const lookup = JSON.stringify([name.toLowerCase(), city.toLowerCase()]);
       if (lookup === JSON.stringify([foundingClub.name.toLowerCase(), foundingClub.city.toLowerCase()])) return fail("That club is already listed.", 409);
       const club = await db.prepare(`
-        INSERT INTO philsa_guest_clubs (id, created_by, name, city, lookup, description, website) VALUES (?, ?, ?, ?, ?, ?, ?)
-        RETURNING id, name, city, description, website
+        INSERT INTO philsa_guest_clubs (id, created_by, name, city, lookup, description, website, moderation_status) VALUES (?, ?, ?, ?, ?, ?, ?, 'pending')
+        RETURNING id, name, city, description, website, moderation_status AS status
       `).bind(crypto.randomUUID(), key, name, city, lookup, description, website).first<Club>();
       return Response.json({ club: { ...club, owned: true } }, { headers });
     }

@@ -14,7 +14,7 @@ export type MatchRow = {
   ranked_profiles: string | null; player_avatars: string | null;
 };
 type RegisteredRow = { player: string; name: string; checked_in_at: string | null; skill_level: number | null; match_category: string | null;
-  profile_id: string | null; avatar: PlayerAvatar | null };
+  profile_id: string | null; avatar: PlayerAvatar | null; eligible: number };
 export type RegisteredPlayer = RosterPlayer & { key: string; profileId: string | null };
 
 export function courtNames(row: Pick<HostedRow, "court" | "courts_json">): string[] {
@@ -44,11 +44,13 @@ export async function registeredPlayers(db: Database, sessionId: string): Promis
   const { results } = await db.prepare(`
     SELECT r.player, r.name, r.checked_in_at, CASE WHEN linked.id IS NULL THEN g.id END AS profile_id, coalesce(linked.avatar, g.avatar) AS avatar,
       coalesce(linked.skill_level, p.skill_level, g.skill_level) AS skill_level,
-      CASE WHEN p.player_key IS NULL THEN g.match_category ELSE p.match_category END AS match_category
+      CASE WHEN p.player_key IS NULL THEN g.match_category ELSE p.match_category END AS match_category,
+      coalesce(a.moderation_status, 'approved') = 'approved' AS eligible
     FROM play_registrations r
     LEFT JOIN philsa_guest_profiles g ON g.player_key = r.player
     LEFT JOIN philsa_match_preferences p ON p.player_key = r.player
     LEFT JOIN philsa_linked_profiles linked ON linked.id = r.linked_profile_id
+    LEFT JOIN philsa_accounts a ON a.player_key = r.player
     WHERE r.session_id = ? ORDER BY r.joined_at, r.player
   `).bind(sessionId).all<RegisteredRow>();
   const used = new Set(results.map((row) => row.name.trim().toLowerCase()));
@@ -68,6 +70,7 @@ export async function registeredPlayers(db: Database, sessionId: string): Promis
     return {
       id, key: row.player, name, label, checkedIn: Boolean(row.checked_in_at), games: 0, playing: false,
       profileId: row.profile_id, avatar: row.avatar ?? undefined, canRank: Boolean(row.profile_id),
+      eligible: Boolean(row.eligible),
       skill: skillLevels.find((level) => level.value === row.skill_level)?.value ?? null, category: matchCategory(row.match_category),
     };
   }));

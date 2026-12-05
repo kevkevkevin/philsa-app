@@ -87,6 +87,7 @@ export async function POST(request: Request) {
       const roster = await registeredPlayers(db, sessionId);
       const participants = ids.map((rosterId) => roster.find((player) => player.id === rosterId)).filter((player) => player !== undefined);
       if (participants.length !== 4) return fail("Choose players who are still registered for this open play.", 409);
+      if (participants.some((player) => !player.eligible)) return fail("Choose four approved players.", 409);
       if (participants.some((player) => !player.checkedIn)) return fail("Check in all four players before starting the match.", 409);
       const options = body.setup as Partial<DoublesSetup> | null | undefined;
       try { setup = readSetup({ players: participants.map((player) => player.label), target: options?.target, start: options?.start }); }
@@ -134,7 +135,9 @@ export async function POST(request: Request) {
       SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? FROM play_sessions s WHERE s.id = ? AND s.ended_at IS NULL
       AND (s.owner = ? OR (? = 1 AND ${scorerForSession}))
       AND (? = 0 OR 4 = (
-        SELECT count(*) FROM play_registrations WHERE session_id = ? AND checked_in_at IS NOT NULL AND player IN (SELECT value FROM json_each(?))
+        SELECT count(*) FROM play_registrations r LEFT JOIN philsa_accounts a ON a.player_key = r.player
+        WHERE r.session_id = ? AND r.checked_in_at IS NOT NULL AND r.player IN (SELECT value FROM json_each(?))
+          AND coalesce(a.moderation_status, 'approved') = 'approved'
       ))
       AND (? = 0 OR NOT EXISTS (
         SELECT 1 FROM play_court_matches m, json_each(coalesce(m.roster_ids, '[]')) busy, json_each(coalesce(?, '[]')) selected

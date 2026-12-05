@@ -7,6 +7,7 @@ import { sessionPlayer } from "@/lib/account";
 import { liveWindow } from "@/lib/live-matches";
 import { pointsPerOpenPlay } from "@/lib/leaderboard";
 import type { PlayerAvatar } from "@/lib/players";
+import { playerStatusMessage } from "@/lib/moderation";
 
 export const dynamic = "force-dynamic";
 
@@ -139,9 +140,9 @@ export async function POST(request: Request) {
 
   const db = getDatabase();
   if (!db) return Response.json({ error: "The session database is unavailable." }, { status: 503 });
-  const { key, signedIn, headers } = await sessionPlayer(db, request, true);
+  const { key, signedIn, status, headers } = await sessionPlayer(db, request, true);
   const fail = (error: string, status = 400) => Response.json({ error }, { status, headers });
-  if (!key) return fail("Log in to host or join open play.", 401);
+  if (!key) return fail(signedIn ? playerStatusMessage(status) : "Log in to host or join open play.", signedIn ? 403 : 401);
 
   const body = await request.json().catch(() => null) as Record<string, unknown> | null;
   if (!body || Array.isArray(body)) return fail("Invalid request.");

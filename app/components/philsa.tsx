@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   CalendarDays, Check, CircleDot, House, MapPin, Map, Search, Smartphone, UsersRound, UserRound, Play, Phone, List, Trophy,
 } from "lucide-react";
-import { googleMaps, sampleSessions, sessionCourts, venueQuery, venues, type Session, type SessionAction, type SessionInput, type Venue } from "@/lib/play";
+import { googleMaps, sampleSessions, sessionCourts, venueMapUrl, venueQuery, type Session, type SessionAction, type SessionInput, type Venue } from "@/lib/play";
 import { Dialog, MapPreview, VenueDetails } from "./ui";
 import { HostForm, SessionCard, SessionDetails } from "./open-play";
 import { HostedMatch, PracticeScorekeeper } from "./match";
@@ -20,6 +20,8 @@ import { AccountForm, type AccountMode } from "./account";
 import type { Club, PlayerFields } from "@/lib/players";
 import type { HostedCourt, HostedPlay as PlaySummary, RosterPlayer } from "@/lib/hosted-play";
 import type { DoublesSetup } from "@/lib/side-out";
+import { playerStatusMessage } from "@/lib/moderation";
+import { AdminDashboard } from "./admin";
 
 const navigation = [
   { id: "home", name: "Clubhouse", mobile: "Home", icon: House },
@@ -31,7 +33,7 @@ const navigation = [
   { id: "profile", name: "My profile", mobile: "Profile", icon: UserRound },
 ] as const;
 const mobileNavigation = navigation.filter((item) => item.id !== "profile");
-type View = (typeof navigation)[number]["id"];
+type View = (typeof navigation)[number]["id"] | "admin";
 type ProfileIntent = { registerNext?: boolean; club?: Club; returnSessionId?: string; hostAfter?: { venue?: Venue } };
 type Overlay = { type: "host"; venue?: Venue } | { type: "court"; venue: Venue } | { type: "session"; id: string }
   | ({ type: "onboarding" } & ProfileIntent) | ({ type: "account"; mode: AccountMode } & ProfileIntent) | { type: "edit-profile" } | { type: "guest-name" }
@@ -57,7 +59,7 @@ function Brand({ home }: { home: () => void }) {
   );
 }
 
-function CourtStrip({ open }: { open: (venue: Venue) => void }) {
+function CourtStrip({ venues, open }: { venues: Venue[]; open: (venue: Venue) => void }) {
   return (
     <div className="court-strip">
       <div className="court-image">
@@ -65,34 +67,37 @@ function CourtStrip({ open }: { open: (venue: Venue) => void }) {
         <span><MapPin size={14} /> JEDDAH, KSA</span>
       </div>
       <div className="court-list">
-        {venues.map((venue, index) => (
+        {venues.slice(0, 3).map((venue, index) => (
           <button className="court-row" type="button" key={venue.id} onClick={() => open(venue)}>
             <span className={`mini-icon mini-${index}`}><MapPin size={18} /></span>
-            <span><strong>{venue.name}</strong><small>{venue.neighborhood}</small></span>
+            <span><strong>{venue.name}</strong><small>{venue.neighborhood || venue.city}</small></span>
           </button>
         ))}
+        {!venues.length && <p className="profile-empty">No courts listed.</p>}
       </div>
     </div>
   );
 }
 
-function CourtDirectory({ open }: { open: (venue: Venue) => void }) {
+function CourtDirectory({ venues, open, error, loading, retry }: { venues: Venue[]; open: (venue: Venue) => void; error: string; loading: boolean; retry: () => void }) {
   const [search, setSearch] = useState("");
   const [map, setMap] = useState(false);
-  const [selected, setSelected] = useState(venues[0].id);
-  const filtered = venues.filter((venue) => `${venue.name} ${venue.neighborhood} ${venue.address}`.toLowerCase().includes(search.trim().toLowerCase()));
+  const [selected, setSelected] = useState("");
+  const filtered = venues.filter((venue) => `${venue.name} ${venue.neighborhood} ${venue.address} ${venue.city ?? "Jeddah"}`.toLowerCase().includes(search.trim().toLowerCase()));
   const location = filtered.find((venue) => venue.id === selected) || filtered[0];
 
   return (
     <section className="screen">
-      <header className="screen-heading"><div><p className="section-kicker"><MapPin size={17} /> JEDDAH, SAUDI ARABIA</p><h1>Find a court</h1><p>Get directions and contact venues for available times.</p></div></header>
+      <header className="screen-heading"><div><p className="section-kicker"><MapPin size={17} /> SAUDI ARABIA</p><h1>Find a court</h1><p>Get directions and contact venues for available times.</p></div></header>
       <div className="filter-bar">
         <label className="search-box"><Search size={19} /><input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search a venue or neighborhood" aria-label="Search courts" /></label>
         <div className="tabs" aria-label="Court view"><button className="tab" type="button" aria-pressed={!map} onClick={() => setMap(false)}><List size={17} /> List</button><button className="tab" type="button" aria-pressed={map} onClick={() => setMap(true)}><Map size={17} /> Map</button></div>
       </div>
+      {error && <div className="load-error" role="alert"><span>{error}</span><button type="button" className="text-link" onClick={retry}>Try again</button></div>}
+      {loading && !venues.length && <p role="status">Loading courts…</p>}
       {map && location && <div className="form-panel directory-map">
         <label>Court on map<select value={location.id} onChange={(event) => setSelected(event.target.value)}>{filtered.map((venue) => <option key={venue.id} value={venue.id}>{venue.name}</option>)}</select></label>
-        <MapPreview key={location.id} query={venueQuery(location)} link={googleMaps(venueQuery(location))} name={location.name} />
+        <MapPreview key={location.id} query={venueQuery(location)} link={venueMapUrl(location)} name={location.name} />
       </div>}
       <div className="directory-grid">
         {filtered.map((venue, index) => (
@@ -101,16 +106,16 @@ function CourtDirectory({ open }: { open: (venue: Venue) => void }) {
             <div className="directory-content">
               <span className="level-pill level-0">{venue.type}</span>
               <h2>{venue.name}</h2>
-              <p><MapPin size={16} /> {venue.neighborhood}, Jeddah</p>
+              <p><MapPin size={16} /> {[venue.neighborhood, venue.city ?? "Jeddah"].filter(Boolean).join(", ")}</p>
               <div className="button-row">
                 <button className="button button-primary" type="button" onClick={() => open(venue)}>Court details</button>
-                <a className="button button-secondary" href={`tel:${venue.telephone}`}><Phone size={16} /> Call venue</a>
+                {venue.telephone && <a className="button button-secondary" href={`tel:${venue.telephone}`}><Phone size={16} /> Call venue</a>}
               </div>
             </div>
           </article>
         ))}
       </div>
-      {!filtered.length && <div className="empty"><MapPin size={26} /><h3>No courts found</h3><p>Try searching for another venue or neighborhood.</p></div>}
+      {!filtered.length && !loading && !error && <div className="empty"><MapPin size={26} /><h3>{search ? "No courts found" : "No courts listed"}</h3>{search && <p>Try searching for another venue or neighborhood.</p>}</div>}
       <div className="community-link"><span className="mini-icon"><UsersRound size={20} /></span><div><strong>Jeddah Pickleball Community</strong><p>Browse sessions from a local organizer.</p></div><a className="text-link" href="https://www.picktime.com/home/jeddahdinkers" target="_blank" rel="noopener noreferrer">View listings</a></div>
     </section>
   );
@@ -124,6 +129,9 @@ export function Philsa({ today }: { today: string }) {
   const [samples, setSamples] = useState(() => sampleSessions(today));
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
+  const [venues, setVenues] = useState<Venue[]>([]);
+  const [courtsLoading, setCourtsLoading] = useState(true);
+  const [courtsError, setCourtsError] = useState("");
   const [name, setName] = useState("");
   const [filter, setFilter] = useState("upcoming");
   const [hostedSelection, setHostedSelection] = useState<HostedSelection>();
@@ -141,8 +149,23 @@ export function Philsa({ today }: { today: string }) {
   const firstRequest = useRef<Promise<Session[] | null> | null>(null);
   const lastRequest = useRef(0);
   const checkedOnboarding = useRef(false);
-  const { player, clubs, loading: playerLoading, canCreateProfile, profileError, authEnabled, signedIn } = playerData;
+  const { player, clubs, loading: playerLoading, canCreateProfile, profileError, authEnabled, signedIn, status } = playerData;
   const displayName = player?.display_name ?? (authEnabled ? "" : name);
+  const restriction = playerStatusMessage(status);
+
+  const refreshCourts = useCallback(async () => {
+    setCourtsLoading(true);
+    try {
+      const response = await fetch("/api/courts", { cache: "no-store" });
+      const data = await response.json() as { courts?: Venue[] };
+      if (!response.ok || !data.courts) throw new Error("Court directory unavailable");
+      setVenues(data.courts);
+      setCourtsError("");
+    } catch { setCourtsError("The court directory couldn’t be loaded."); }
+    finally { setCourtsLoading(false); }
+  }, []);
+
+  useEffect(() => { void refreshCourts(); }, [refreshCourts]);
 
   const refresh = useCallback(async () => {
     const request = ++lastRequest.current;
@@ -189,7 +212,7 @@ export function Philsa({ today }: { today: string }) {
           setView("match");
         } else {
           if (hash === "match") setMatchSelection(undefined);
-          setView(hash === "practice" ? "match" : navigation.find((nav) => nav.id === hash)?.id || "home");
+          setView(hash === "admin" ? "admin" : hash === "practice" ? "match" : navigation.find((nav) => nav.id === hash)?.id || "home");
         }
         setOverlay(null);
       }
@@ -332,6 +355,7 @@ export function Philsa({ today }: { today: string }) {
 
   function requestHost(venue?: Venue) {
     if (playerLoading) { setNotice("Your profile is loading."); return; }
+    if (restriction) { setNotice(restriction); return; }
     if (authEnabled && !player) startOnboarding({ hostAfter: { venue } });
     else setOverlay({ type: "host", venue });
   }
@@ -375,6 +399,7 @@ export function Philsa({ today }: { today: string }) {
   }
 
   async function chooseClub(club: Club) {
+    if (status === "banned") throw new Error(restriction);
     if (!player) { startOnboarding({ club }); return; }
     await playerData.savePlayer({ ...player, club_id: club.id });
     setNotice(`${club.name} is now your club.`);
@@ -383,7 +408,7 @@ export function Philsa({ today }: { today: string }) {
   async function registerClub(input: Omit<Club, "id">) {
     const club = await playerData.registerClub(input);
     setOverlay({ type: "club-profile", id: club.id });
-    setNotice("Club registered and listed in the directory.");
+    setNotice("Club submitted for approval.");
   }
 
   function openSession(id: string) {
@@ -423,6 +448,7 @@ export function Philsa({ today }: { today: string }) {
   }
 
   async function update(session: Session, action: SessionAction) {
+    if (restriction) throw new Error(restriction);
     if (action === "end") { await endSession(session.id); return; }
     const playerName = player?.display_name;
     if (action === "join" && !playerName) throw new Error("Create your player profile to join open play.");
@@ -459,9 +485,13 @@ export function Philsa({ today }: { today: string }) {
     setInstallPrompt(null);
   }
 
-  const allSessions = [...sessions, ...samples];
+  const demoSessions = samples.map((sample, index) => {
+    const venue = venues[index] ?? venues[0];
+    return { ...sample, venue: venue?.name ?? "Jeddah demo venue", mapUrl: venue ? venueMapUrl(venue) : googleMaps("Pickleball courts in Jeddah") };
+  });
+  const allSessions = [...sessions, ...demoSessions];
   const openSessions = sessions.filter((session) => !session.endedAt);
-  const listedSessions = openSessions.length ? openSessions : samples;
+  const listedSessions = openSessions.length ? openSessions : demoSessions;
   const activeSession = overlay?.type === "session" ? allSessions.find((session) => session.id === overlay.id) : undefined;
   const activeClub = overlay?.type === "club-profile" ? clubs.find((club) => club.id === overlay.id) : undefined;
   const matchSession = matchSelection ? allSessions.find((session) => session.id === matchSelection.sessionId) : undefined;
@@ -491,7 +521,7 @@ export function Philsa({ today }: { today: string }) {
       <div className="main-area">
         <header className="topbar">
           <div className="mobile-brand"><Brand home={() => go("home")} /></div>
-          <div className="topbar-title">{navigation.find((nav) => nav.id === view)?.name}</div>
+          <div className="topbar-title">{view === "admin" ? "Administration" : navigation.find((nav) => nav.id === view)?.name}</div>
           <div className="topbar-actions">
             <span className="city"><MapPin size={17} /> <span>Jeddah, Saudi Arabia</span></span>
             <button className="button button-primary top-host" type="button" onClick={() => requestHost()}><Pickleball size={24} /> Host open play</button>
@@ -518,7 +548,7 @@ export function Philsa({ today }: { today: string }) {
               </section>
               <section aria-labelledby="home-courts">
                 <div className="section-heading"><div><h2 id="home-courts">Courts in Jeddah</h2><p>Find a place to play.</p></div><button className="text-link" type="button" onClick={() => go("courts")}>View courts</button></div>
-                <CourtStrip open={(venue) => setOverlay({ type: "court", venue })} />
+                <CourtStrip venues={venues} open={(venue) => setOverlay({ type: "court", venue })} />
               </section>
             </div>
           </>}
@@ -541,17 +571,19 @@ export function Philsa({ today }: { today: string }) {
             </div> : <div className="empty"><CalendarDays size={26} /><h3>{loading ? "Loading sessions…" : filter === "mine" ? "Your sessions will appear here" : "No sessions at this level"}</h3>
               {!loading && <button className="button button-secondary" type="button" onClick={() => setFilter("upcoming")}>Browse upcoming play</button>}</div>}
           </section>)}
-          {view === "courts" && <CourtDirectory open={(venue) => setOverlay({ type: "court", venue })} />}
+          {view === "courts" && <CourtDirectory venues={venues} loading={courtsLoading} error={courtsError} retry={() => void refreshCourts()}
+            open={(venue) => setOverlay({ type: "court", venue })} />}
           {view === "match" && (practice ? <PracticeScorekeeper back={() => go("match")} playerId={player?.id}
             startProfile={() => startOnboarding()} openProfile={() => go("profile")} />
             : <LiveMatchBoard sessions={openSessions} matches={live.matches} scoringSessions={live.scoringSessions} location={location} selectLocation={setMatchLocation}
               loading={loading || live.loading} error={loadError || live.error}
               refresh={() => { void refresh(); void live.refresh(); }} open={openSessionCourt} practice={() => go("match", "#practice")} />)}
-          {view === "clubs" && <ClubDirectory clubs={clubs} player={player} error={playerData.clubError} retry={() => void playerData.reloadClubs()}
+          {view === "clubs" && <ClubDirectory clubs={clubs} player={player} restriction={restriction} error={playerData.clubError} retry={() => void playerData.reloadClubs()}
             register={() => player ? setOverlay({ type: "register-club" }) : startOnboarding({ registerNext: true })} select={chooseClub}
             open={openClub} />}
           {view === "leaderboard" && <Leaderboard key={player?.id ?? "guest"} player={player} scoreRevision={scoreRevision} />}
           {view === "profile" && <PlayerProfile player={player} club={clubs.find((club) => club.id === player?.club_id)} sessions={sessions}
+            restriction={restriction} canEdit={status !== "banned"} admin={playerData.admin ? () => go("admin") : undefined}
             loading={playerLoading} error={profileError} canCreateProfile={canCreateProfile} edit={() => setOverlay({ type: "edit-profile" })}
             start={() => canCreateProfile ? startOnboarding() : setOverlay({ type: "guest-name" })}
             openSession={openSession} openClub={openClub} browsePlay={() => go("open-play")} browseClubs={() => go("clubs")} retry={() => void playerData.reloadPlayer()}
@@ -559,6 +591,8 @@ export function Philsa({ today }: { today: string }) {
             signUp={authEnabled && !signedIn ? () => setOverlay({ type: "account", mode: "signup" }) : undefined}
             logOut={signedIn ? () => void logOut() : undefined} signingOut={signingOut}
             install={() => setOverlay({ type: "install" })} openLeaderboard={() => go("leaderboard")} scoreRevision={scoreRevision} />}
+          {view === "admin" && <AdminDashboard allowed={signedIn && playerData.admin} loading={playerLoading} profile={() => go("profile")}
+            catalogChanged={(catalog) => { if (catalog === "courts") void refreshCourts(); else void playerData.reloadClubs(); }} />}
         </main>
       </div>
       <nav className="bottom-nav" aria-label="Mobile navigation">
@@ -567,11 +601,11 @@ export function Philsa({ today }: { today: string }) {
         {mobileNavigation.slice(3).map(({ id, icon: Icon, mobile }) => <button key={id} type="button" aria-label={id === "leaderboard" ? "Ranks leaderboard" : undefined} aria-current={view === id ? "page" : undefined} onClick={() => go(id)}><Icon size={21} />{mobile}</button>)}
       </nav>
       {overlay?.type === "host" && <Dialog key="host" title="Host open play" description="Set the court, time, price and number of player spots." onClose={close}>
-        <HostForm today={today} name={displayName} profileName={player?.display_name} venue={overlay.venue} save={host} />
+        <HostForm today={today} name={displayName} profileName={player?.display_name} venue={overlay.venue} venues={venues} save={host} />
       </Dialog>}
       {overlay?.type === "court" && <Dialog key="court" title={overlay.venue.name} description={overlay.venue.type} onClose={close}><VenueDetails venue={overlay.venue} host={() => requestHost(overlay.venue)} /></Dialog>}
       {overlay?.type === "session" && <Dialog key={overlay.id} title={activeSession?.title || "Open play"} onClose={close}>
-        {activeSession ? <SessionDetails session={activeSession} player={player} profileLoading={playerLoading} needsAccount={authEnabled && !signedIn}
+        {activeSession ? <SessionDetails session={activeSession} player={player} profileLoading={playerLoading} needsAccount={authEnabled && !signedIn} restriction={restriction} venues={venues}
           createProfile={() => startOnboarding({ returnSessionId: activeSession.id })} matches={live.matches} scoresLoading={live.loading} update={(action) => update(activeSession, action)}
           canScore={!activeSession.endedAt && (activeSession.owned || live.scoringSessions.includes(activeSession.id))}
           openCourt={(index, match) => openSessionCourt(activeSession, index, match, "session")} manage={() => manageHosted(activeSession.id)} />
@@ -611,7 +645,7 @@ export function Philsa({ today }: { today: string }) {
           <button className="button button-primary wide"><Check size={17} /> Save name</button>
         </form>
       </Dialog>}
-      {overlay?.type === "register-club" && player && <Dialog key="register-club" title="Register a club" description="Add a Saudi pickleball club to the PHILSA directory." onClose={close}>
+      {overlay?.type === "register-club" && player && <Dialog key="register-club" title="Register a club" description="Submit a Saudi pickleball club for approval and listing." onClose={close}>
         <ClubForm city={player.city} save={registerClub} />
       </Dialog>}
       {activeClub && <Dialog key={activeClub.id} title={activeClub.name} description={`${activeClub.city}, Saudi Arabia`} onClose={close}>

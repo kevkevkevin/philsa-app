@@ -521,6 +521,22 @@ button.court-score-tile:hover, button.court-score-tile:active { background: #283
 .club-people-list li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 0; }
 .club-people-list li + li { border-top: 1px solid var(--line); }
 .club-people-list .button { min-height: 36px; padding: 6px 8px; font-size: .74rem; }
+.admin-screen > .tabs { margin-bottom: 12px; }
+.admin-toolbar { margin-bottom: 10px; }
+.admin-search { display: flex; gap: 8px; align-items: end; max-width: 540px; }
+.admin-search label { flex: 1; min-width: 0; }
+.admin-search input { width: 100%; }
+.admin-list { display: grid; gap: 8px; margin: 0 0 12px; padding: 0; list-style: none; }
+.admin-list li { display: flex; flex-wrap: wrap; align-items: start; justify-content: space-between; gap: 9px 20px; }
+.admin-list li > div:first-child { flex: 1 1 230px; min-width: 0; overflow-wrap: anywhere; }
+.admin-list h2 { display: flex; align-items: center; gap: 6px; font-size: 1rem; }
+.admin-list p { color: var(--muted); font-size: .82rem; }
+.admin-list .button { min-height: 36px; }
+.admin-badge { display: inline-flex; width: fit-content; margin-top: 4px; padding: 3px 8px; border-radius: 99px; background: #e8efff; color: var(--blue-dark); font-size: .74rem; font-weight: 800; text-transform: capitalize; }
+.admin-pending { color: #733f04; background: #fff2cc; }
+.admin-approved { color: #14634e; background: #ddf7e9; }
+.admin-banned, .admin-rejected { color: #9d204a; background: #ffe9ef; }
+.admin-feedback { display: flex; gap: 6px; align-items: center; margin-bottom: 8px; color: #14634e; font-size: .86rem; font-weight: 750; }
 .hosted-plays, .hosted-roster ul { display: grid; gap: 7px; margin: 0; padding: 0; list-style: none; }
 .hosted-plays li { display: flex; justify-content: space-between; align-items: center; gap: 9px; }
 .hosted-plays li > div { min-width: 0; overflow-wrap: anywhere; }

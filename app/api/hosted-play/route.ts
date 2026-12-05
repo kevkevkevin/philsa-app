@@ -107,6 +107,7 @@ export async function POST(request: Request) {
     if (!player) return fail("This player has left the roster.", 404);
     if (assigning) {
       if (player.key === owner) return fail("The host already has scoring access.", 400);
+      if (!player.eligible) return fail("Choose an approved player to score.", 409);
       const scorer = await db.prepare(`
         INSERT INTO play_session_scorers (session_id, player)
         SELECT s.id, r.player FROM play_sessions s JOIN play_registrations r ON r.session_id = s.id
@@ -115,6 +116,7 @@ export async function POST(request: Request) {
       `).bind(sessionId, owner, player.key).first();
       return scorer ? Response.json({ scorerId: player.id }, { headers }) : fail("This session or roster changed. Try again.", 409);
     }
+    if (checkedIn && !player.eligible) return fail("This player is unavailable.", 409);
     const changed = await db.prepare(`
       UPDATE play_registrations SET checked_in_at = ? WHERE session_id = ? AND player = ?
       AND EXISTS (SELECT 1 FROM play_sessions WHERE id = ? AND owner = ? AND ended_at IS NULL)

@@ -94,6 +94,8 @@ export const accounts = sqliteTable("philsa_accounts", {
   authSubject: text("auth_subject").primaryKey().notNull(),
   playerKey: text("player_key").notNull().unique(),
   createdAt: text("created_at").notNull(),
+  email: text(),
+  moderationStatus: text("moderation_status", { enum: ["pending", "approved", "banned"] }).notNull().default("approved"),
 });
 
 export const accountSessions = sqliteTable("philsa_account_sessions", {
@@ -118,6 +120,13 @@ export const guestClubs = sqliteTable("philsa_guest_clubs", {
   description: text().notNull().default(""),
   website: text(),
   bannerKey: text("banner_key"),
+  moderationStatus: text("moderation_status", { enum: ["pending", "approved", "rejected"] }).notNull().default("approved"),
+});
+
+export const courtDirectory = sqliteTable("philsa_court_directory", {
+  id: text().primaryKey().notNull(),
+  details: text().notNull(),
+  archivedAt: text("archived_at"),
 });
 
 export const guestMatchHistory = sqliteTable("philsa_guest_match_history", {
