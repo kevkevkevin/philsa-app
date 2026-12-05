@@ -1,6 +1,7 @@
+import { sessionPlayer } from "@/lib/account";
 import { getBannerStorage, getDatabase } from "@/db/runtime";
 import { bannerMimeTypes, bannerUploadLimit, clubBannerUrl } from "@/lib/club-banners";
-import { isAppOrigin, readGuestIdentity, uuidPattern } from "@/lib/guest";
+import { isAppOrigin, uuidPattern } from "@/lib/guest";
 
 export const dynamic = "force-dynamic";
 const fail = (error: string, status: number) => Response.json({ error }, { status, headers: { "Cache-Control": "no-store" } });
@@ -52,14 +53,14 @@ export async function POST(request: Request) {
   if (!isAppOrigin(request)) return fail("Invalid request.", 403);
   const id = new URL(request.url).searchParams.get("club");
   if (!id || !uuidPattern.test(id)) return fail("Club could not be found.", 404);
-  const owner = readGuestIdentity(request);
-  if (!owner) return fail("Only the club owner can upload its banner.", 403);
   const DB = getDatabase();
   const BUCKET = getBannerStorage();
   if (!DB || !BUCKET) return fail("Banner storage is unavailable.", 503);
   const type = request.headers.get("Content-Type") as BannerType;
   if (!bannerMimeTypes.includes(type)) return fail("Choose a JPEG, PNG, or WebP image.", 415);
   try {
+    const { key: owner } = await sessionPlayer(DB, request);
+    if (!owner) return fail("Only the club owner can upload its banner.", 403);
     const row = await DB.prepare("SELECT banner_key FROM philsa_guest_clubs WHERE id = ? AND created_by = ?")
       .bind(id, owner).first<{ banner_key: string | null }>();
     if (!row) return fail("Only the club owner can upload its banner.", 403);

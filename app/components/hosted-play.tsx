@@ -127,7 +127,7 @@ function MatchBuilder({ data, pending, start, score }: {
         {targets.map((value) => <option key={value} value={value}>{value} points</option>)}
       </select></label>
       {ready && <p className="profile-empty">
-        {lineup.every((player) => player?.canRank) ? "Ranked match · leaderboard points update when the game finishes." : "Casual match · all four players need a PHILSA guest profile to earn points."}
+        {lineup.every((player) => player?.canRank) ? "Ranked match · leaderboard points update when the game finishes." : "Casual match · all four players need a PHILSA profile to earn points."}
       </p>}
       <button className="button button-primary wide" disabled={!ready || pending}><Play size={17} /> {pending ? "Starting…" : manual ? "Start match" : "Start suggested match"}</button>
     </> : <button type="button" className="button button-primary wide" onClick={() => score(court)}><Play size={17} /> Open scorekeeper</button>}

@@ -1,5 +1,5 @@
+import { sessionPlayer } from "@/lib/account";
 import { getDatabase } from "@/db/runtime";
-import { readGuestIdentity } from "@/lib/guest";
 import { divisions, pointsPerGame, startingPoints, type Division, type RankedPlayer } from "@/lib/leaderboard";
 
 export const dynamic = "force-dynamic";
@@ -40,7 +40,7 @@ export async function GET(request: Request) {
   }
 
   try {
-    const key = readGuestIdentity(request);
+    const { key } = await sessionPlayer(db, request);
     const me = key ? db.prepare(`
       WITH totals AS (${scoreTotals})
       SELECT ${scoreColumns} FROM totals WHERE player_key = ? ORDER BY linked_at DESC LIMIT 1

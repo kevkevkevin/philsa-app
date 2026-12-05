@@ -1,5 +1,6 @@
+import { sessionPlayer } from "@/lib/account";
 import { getDatabase } from "@/db/runtime";
-import { isAppJson, readGuestIdentity, uuidPattern } from "@/lib/guest";
+import { isAppJson, uuidPattern } from "@/lib/guest";
 import { rosterIdPattern, type HostedCourt } from "@/lib/hosted-play";
 import { displayMatch, gameRoster, hostedPlay, registeredPlayers, type HostedRow, type MatchRow } from "@/lib/hosted-storage";
 import { matchStatus } from "@/lib/live-matches";
@@ -13,7 +14,7 @@ const selectPlay = `SELECT s.id, s.title, s.venue, s.starts_at, s.ended_at, s.co
 export async function GET(request: Request) {
   const db = getDatabase();
   if (!db) return fail("Hosted open play is unavailable.", 503);
-  const owner = readGuestIdentity(request);
+  const { key: owner } = await sessionPlayer(db, request);
   const { searchParams } = new URL(request.url);
   const id = searchParams.get("session");
   if (!owner) return id ? fail("Only the host can view this roster.", 403) : Response.json({ sessions: [] }, { headers });
@@ -76,7 +77,7 @@ export async function POST(request: Request) {
   if (!isAppJson(request)) return fail("Invalid request.", 403);
   const db = getDatabase();
   if (!db) return fail("Hosted open play is unavailable.", 503);
-  const owner = readGuestIdentity(request);
+  const { key: owner } = await sessionPlayer(db, request);
   const body = await request.json().catch(() => null) as { sessionId?: string; playerId?: string; checkedIn?: boolean } | null;
   if (!owner) return fail("Only the host can update check-in.", 403);
   if (!body || typeof body.sessionId !== "string" || !uuidPattern.test(body.sessionId) || typeof body.playerId !== "string" ||

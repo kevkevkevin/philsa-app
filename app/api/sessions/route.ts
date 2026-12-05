@@ -2,11 +2,11 @@ import { getDatabase } from "@/db/runtime";
 import type { Database } from "@/db/runtime-types";
 import { googleMaps, levels, maxSessionCourts, type Level, type Session } from "@/lib/play";
 
-import { isAppJson, playerIdentity, uuidPattern } from "@/lib/guest";
+import { isAppJson, uuidPattern } from "@/lib/guest";
+import { sessionPlayer } from "@/lib/account";
 import { liveWindow } from "@/lib/live-matches";
 import { pointsPerOpenPlay } from "@/lib/leaderboard";
 import type { PlayerAvatar } from "@/lib/players";
-import { linkedJoinProfile } from "@/lib/supabase-join";
 
 export const dynamic = "force-dynamic";
 
@@ -121,14 +121,14 @@ function readSession(body: Record<string, unknown>) {
 }
 
 export async function GET(request: Request) {
-  const { key, headers } = playerIdentity(request);
   const db = getDatabase();
-  if (!db) return Response.json({ error: "The session database is unavailable." }, { status: 503, headers });
+  if (!db) return Response.json({ error: "The session database is unavailable." }, { status: 503 });
   try {
-    return Response.json({ sessions: await listSessions(db, key) }, { headers });
+    const { key, headers } = await sessionPlayer(db, request, true);
+    return Response.json({ sessions: await listSessions(db, key ?? "") }, { headers });
   } catch (error) {
     console.error("Failed to load open play sessions", error);
-    return Response.json({ error: "Sessions could not be loaded. Try again shortly." }, { status: 503, headers });
+    return Response.json({ error: "Sessions could not be loaded. Try again shortly." }, { status: 503 });
   }
 }
 
@@ -137,16 +137,23 @@ export async function POST(request: Request) {
     return Response.json({ error: "Invalid request." }, { status: 403 });
   }
 
-  const { key, headers } = playerIdentity(request);
-  const fail = (error: string, status = 400) => Response.json({ error }, { status, headers });
   const db = getDatabase();
-  if (!db) return fail("The session database is unavailable.", 503);
+  if (!db) return Response.json({ error: "The session database is unavailable." }, { status: 503 });
+  const { key, signedIn, headers } = await sessionPlayer(db, request, true);
+  const fail = (error: string, status = 400) => Response.json({ error }, { status, headers });
+  if (!key) return fail("Log in to host or join open play.", 401);
 
   const body = await request.json().catch(() => null) as Record<string, unknown> | null;
   if (!body || Array.isArray(body)) return fail("Invalid request.");
 
   try {
     if (body.action === "create") {
+      if (signedIn) {
+        const profile = await db.prepare("SELECT display_name FROM philsa_guest_profiles WHERE player_key = ?")
+          .bind(key).first<{ display_name: string }>();
+        if (!profile) return fail("Create your player profile before hosting.", 403);
+        body.host = profile.display_name;
+      }
       let session;
       try {
         session = readSession(body);
@@ -169,31 +176,20 @@ export async function POST(request: Request) {
     const id = readText(body.id, 36);
     if (!uuidPattern.test(id)) return fail("Session not found.", 404);
     if (body.action === "join") {
-      const linked = await linkedJoinProfile(request);
-      const guest = linked ? null : await db.prepare("SELECT display_name FROM philsa_guest_profiles WHERE player_key = ?")
+      const profile = await db.prepare("SELECT display_name FROM philsa_guest_profiles WHERE player_key = ?")
         .bind(key).first<{ display_name: string }>();
-      const name = linked?.display_name ?? guest?.display_name;
+      const name = profile?.display_name;
       if (!name) return fail("Create your player profile to join open play.", 403);
       const now = new Date().toISOString();
-      const registration = db.prepare(`
-        INSERT INTO play_registrations (session_id, player, name, joined_at, join_points, linked_profile_id)
-        SELECT ?, ?, ?, ?, ?, ?
+      const result = await db.prepare(`
+        INSERT INTO play_registrations (session_id, player, name, joined_at, join_points)
+        SELECT ?, ?, ?, ?, ?
         WHERE EXISTS (
           SELECT 1 FROM play_sessions s WHERE s.id = ? AND s.starts_at > ? AND s.ended_at IS NULL
           AND s.capacity > (SELECT COUNT(*) FROM play_registrations r WHERE r.session_id = s.id)
         )
         ON CONFLICT DO NOTHING
-      `).bind(id, key, name, now, pointsPerOpenPlay, linked?.id ?? null, id, now);
-      const changes = [registration];
-      if (linked) changes.push(db.prepare(`
-        INSERT INTO philsa_linked_profiles (id, player_key, display_name, avatar, skill_level, updated_at)
-        SELECT ?, ?, ?, ?, ?, ? WHERE EXISTS (
-          SELECT 1 FROM play_registrations WHERE session_id = ? AND player = ? AND linked_profile_id = ?
-        )
-        ON CONFLICT(id) DO UPDATE SET player_key = excluded.player_key, display_name = excluded.display_name,
-          avatar = excluded.avatar, skill_level = excluded.skill_level, updated_at = excluded.updated_at
-      `).bind(linked.id, key, linked.display_name, linked.avatar, linked.skill_level, now, id, key, linked.id));
-      const [result] = await db.batch(changes);
+      `).bind(id, key, name, now, pointsPerOpenPlay, id, now).run();
       if (!result.meta.changes) {
         const existing = await db.prepare(`
           SELECT 1 FROM play_registrations r JOIN play_sessions s ON s.id = r.session_id

@@ -1,7 +1,8 @@
 import { getDatabase } from "@/db/runtime";
-import { isAppJson, readGuestIdentity, uuidPattern } from "@/lib/guest";
+import { isAppJson, uuidPattern } from "@/lib/guest";
+import { authConfig, sessionPlayer } from "@/lib/account";
 import { clubBannerUrl } from "@/lib/club-banners";
-import { matchCategory, playerFields, skillLevels, type Club, type MatchResult, type Player, type PlayerFields } from "@/lib/players";
+import { matchCategory, nameLockDays, playerFields, skillLevels, type Club, type MatchResult, type Player, type PlayerFields } from "@/lib/players";
 import { gameWinner, targets, type DoublesSetup } from "@/lib/side-out";
 
 export const dynamic = "force-dynamic";
@@ -12,14 +13,14 @@ const foundingClub: Club = {
   name: "Phil Saudi Racquet Club", city: "Jeddah",
   description: "A racquet club for the pickleball community in Jeddah.", website: null,
 };
-const columns = "id, display_name, username, avatar, city, skill_level, club_id, match_category";
+const columns = "id, display_name, username, avatar, city, skill_level, club_id, match_category, names_locked_until";
 
 export async function GET(request: Request) {
   const db = getDatabase();
   if (!db) return fail("Player profiles are unavailable.", 503);
-  const key = readGuestIdentity(request);
   const { searchParams } = new URL(request.url);
   try {
+    const { key, signedIn } = await sessionPlayer(db, request);
     if (searchParams.has("offset")) {
       if (!key) return fail("Open your profile first.", 401);
       const offset = Number(searchParams.get("offset"));
@@ -36,7 +37,7 @@ export async function GET(request: Request) {
       key ? db.prepare("SELECT skill_level, match_category FROM philsa_match_preferences WHERE player_key = ?").bind(key)
         .first<Pick<PlayerFields, "skill_level" | "match_category">>() : null,
     ]);
-    return Response.json({ player, preferences, clubs: [foundingClub, ...clubs.results.map(({ banner_key, owned, ...club }) =>
+    return Response.json({ player, signedIn, authEnabled: Boolean(authConfig()), preferences, clubs: [foundingClub, ...clubs.results.map(({ banner_key, owned, ...club }) =>
       ({ ...club, owned: Boolean(owned), bannerUrl: banner_key ? clubBannerUrl(club.id, banner_key) : undefined }))] }, { headers });
   } catch (error) {
     console.error("Failed to load guest profile data", error);
@@ -67,12 +68,12 @@ export async function POST(request: Request) {
   if (!isAppJson(request)) return fail("Invalid request.", 403);
   const db = getDatabase();
   if (!db) return fail("Player profiles are unavailable.", 503);
-  const key = readGuestIdentity(request);
-  if (!key) return fail("Reload PHILSA before saving your profile.", 401);
   const body = await request.json().catch(() => null) as { action?: string; input?: Record<string, unknown> } | null;
   if (!body?.input || typeof body.input !== "object") return fail("Invalid request.", 400);
   const { action, input } = body;
   try {
+    const { key } = await sessionPlayer(db, request);
+    if (!key) return fail("Log in before saving your profile.", 401);
     if (action === "save") {
       let fields: PlayerFields;
       try {
@@ -87,15 +88,22 @@ export async function POST(request: Request) {
           !await db.prepare("SELECT id FROM philsa_guest_clubs WHERE id = ?").bind(fields.club_id).first()) {
         return fail("Choose a club from the directory or leave the club blank.", 400);
       }
+      const now = new Date();
+      const lockUntil = new Date(now.getTime() + nameLockDays * 86400000).toISOString();
       const player = await db.prepare(`
-        INSERT INTO philsa_guest_profiles (player_key, id, display_name, username, avatar, city, skill_level, club_id, match_category)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO philsa_guest_profiles (player_key, id, display_name, username, avatar, city, skill_level, club_id, match_category, names_locked_until)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(player_key) DO UPDATE SET display_name=excluded.display_name, username=excluded.username, avatar=excluded.avatar,
           city=excluded.city, skill_level=excluded.skill_level, club_id=excluded.club_id,
-          match_category=CASE WHEN ? THEN excluded.match_category ELSE philsa_guest_profiles.match_category END
+          match_category=CASE WHEN ? THEN excluded.match_category ELSE philsa_guest_profiles.match_category END,
+          names_locked_until=CASE WHEN philsa_guest_profiles.display_name <> excluded.display_name OR philsa_guest_profiles.username <> excluded.username
+            THEN excluded.names_locked_until ELSE philsa_guest_profiles.names_locked_until END
+        WHERE (philsa_guest_profiles.display_name = excluded.display_name AND philsa_guest_profiles.username = excluded.username)
+          OR philsa_guest_profiles.names_locked_until IS NULL OR philsa_guest_profiles.names_locked_until <= ?
         RETURNING ${columns}
       `).bind(key, crypto.randomUUID(), fields.display_name, fields.username, fields.avatar, fields.city, fields.skill_level, fields.club_id,
-        fields.match_category ?? null, Number(Object.hasOwn(input, "match_category"))).first<Player>();
+        fields.match_category ?? null, lockUntil, Number(Object.hasOwn(input, "match_category")), now.toISOString()).first<Player>();
+      if (!player) return fail("Your display name and username can only be changed once every 30 days.", 409);
       return Response.json({ player }, { headers });
     }
     if (action === "preferences") {

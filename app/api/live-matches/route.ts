@@ -1,5 +1,6 @@
+import { sessionPlayer } from "@/lib/account";
 import { getDatabase } from "@/db/runtime";
-import { isAppJson, readGuestIdentity, uuidPattern } from "@/lib/guest";
+import { isAppJson, uuidPattern } from "@/lib/guest";
 import { courtIndexValid, liveWindow, matchStatus, type LiveMatch } from "@/lib/live-matches";
 import { rosterIdPattern } from "@/lib/hosted-play";
 import { courtNames, displayMatch, gameRoster, registeredPlayers, type MatchRow } from "@/lib/hosted-storage";
@@ -33,7 +34,7 @@ export async function POST(request: Request) {
   if (!isAppJson(request)) return fail("Invalid request.", 403);
   const db = getDatabase();
   if (!db) return fail("Live scoring is unavailable.", 503);
-  const key = readGuestIdentity(request);
+  const { key } = await sessionPlayer(db, request);
   if (!key) return fail("Only the open-play host can score this match.", 403);
 
   const body = await request.json().catch(() => null) as Record<string, unknown> | null;

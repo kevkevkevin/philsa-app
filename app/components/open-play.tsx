@@ -166,8 +166,8 @@ function SessionCourts({ session, matches, startMatch }: { session: Session; mat
   );
 }
 
-export function SessionDetails({ session, player, profileLoading, createProfile, matches, update, startMatch, manage }: {
-  session: Session; player: Player | null; profileLoading: boolean; createProfile: () => void;
+export function SessionDetails({ session, player, profileLoading, needsAccount, createProfile, matches, update, startMatch, manage }: {
+  session: Session; player: Player | null; profileLoading: boolean; needsAccount: boolean; createProfile: () => void;
   update: (action: SessionAction) => Promise<void>;
   startMatch: (courtIndex: number) => void; matches: LiveMatch[]; manage: () => void;
 }) {
@@ -243,7 +243,7 @@ export function SessionDetails({ session, player, profileLoading, createProfile,
         <div className="dialog-stack">
           {player && <p className="location-line">Joining as <strong>{player.display_name}</strong></p>}
           <button className="button button-primary wide" type="button" disabled={pending || profileLoading} onClick={player ? () => void change("join") : createProfile}>
-            <UsersRound size={18} /> {pending ? "Joining…" : profileLoading ? "Loading your profile…" : player ? "Join open play" : "Create a profile to join"}
+            <UsersRound size={18} /> {pending ? "Joining…" : profileLoading ? "Loading your profile…" : player ? "Join open play" : needsAccount ? "Log in to join" : "Create a profile to join"}
           </button>
         </div>
       ) : <p className="sample-note">{spots === 0 ? "All spots are filled." : "This session has already started."}</p>}

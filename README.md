@@ -17,6 +17,7 @@ node --import ./scripts/sites-env.mjs ./node_modules/wrangler/bin/wrangler.js d1
 node --import ./scripts/sites-env.mjs ./node_modules/wrangler/bin/wrangler.js d1 execute DB --local --config dist/server/wrangler.json --persist-to .wrangler/state --file drizzle/0005_player_leaderboard.sql
 node --import ./scripts/sites-env.mjs ./node_modules/wrangler/bin/wrangler.js d1 execute DB --local --config dist/server/wrangler.json --persist-to .wrangler/state --file drizzle/0006_end_open_play.sql
 node --import ./scripts/sites-env.mjs ./node_modules/wrangler/bin/wrangler.js d1 execute DB --local --config dist/server/wrangler.json --persist-to .wrangler/state --file drizzle/0007_open_play_price_and_points.sql
+node --import ./scripts/sites-env.mjs ./node_modules/wrangler/bin/wrangler.js d1 execute DB --local --config dist/server/wrangler.json --persist-to .wrangler/state --file drizzle/0008_accounts_and_name_lock.sql
 npm run dev
 ```
 
@@ -28,11 +29,13 @@ Import the GitHub repository as a Next.js project. Connect a Turso SQLite databa
 
 ## Data
 
-PHILSA uses D1 guest profiles by default. To configure optional Supabase profiles, club listings, and saved match history, run the [Supabase database migration](supabase/migrations/20261203000100_philsa_players_and_clubs.sql), enable anonymous sign-ins in Authentication → Sign In / Providers, and set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` in `.env.local`.
+Set `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` to enable email and password accounts. In Supabase Authentication → Sign In / Providers, enable email and sign-ups and turn off Confirm email for immediate sign-in. Supabase authenticates accounts while the app database stores profiles, club listings, game history, and sessions. Local installs without authentication settings use browser guest profiles.
 
-Open-play sessions, court lists, rosters, live scores, and completed session games use Cloudflare D1. The open-play host controls check-in, match lineups, and the shared score. Club banners use the Sites R2 bucket. When Supabase guest sign-ins are unavailable, PHILSA stores guest profiles, club registrations, and saved results in D1 using the browser’s existing guest identity. The profile reads upcoming games from the shared roster. The practice scorekeeper stores its current match on the device. The court directory links to venue contacts and maps for availability and bookings. Session times use Asia/Riyadh.
+On first sign-in from a browser with an existing guest profile, the account keeps that browser’s profile and game records. After that, log in with the same account to use the profile on another device. Display names and usernames lock for 30 days when first set and after either name changes. Existing profiles start their lock when migration 0008 runs.
 
-Leaderboard scores start at 200. A completed match started from the hosted roster with four checked-in D1 player profiles adds 10 points to each winner and subtracts 10 from each opponent. Standings use each player's current profile level and begin with matches played after the feature launches. Beginner includes Novice, and Advanced includes Dink Wizard. Score corrections update the standings, and completed ranked results are kept if the host cancels the session listing.
+Open-play sessions, court lists, rosters, live scores, and completed session games use the app database. The open-play host controls check-in, match lineups, and the shared score. Club banners use private object storage. The profile reads upcoming games from the shared roster. The practice scorekeeper stores its current match on the device. The court directory links to venue contacts and maps for availability and bookings. Session times use Asia/Riyadh.
+
+Leaderboard scores start at 200. A completed match started from the hosted roster with four checked-in player profiles adds 10 points to each winner and subtracts 10 from each opponent. Standings use each player's current profile level and begin with matches played after the feature launches. Beginner includes Novice, and Advanced includes Dink Wizard. Score corrections update the standings, and completed ranked results are kept if the host cancels the session listing.
 
 Open-play details show the host and joined players. Hosts list a price per player in SAR, including free sessions. Players join with their profile and earn 5 points once per session while registered. Leaving or cancelling removes the join bonus. The host's automatically reserved spot and demo sessions carry no join bonus.
 

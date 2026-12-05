@@ -599,3 +599,5 @@ input[readonly] { background-color: #f6f7fb; }
   .bottom-host:active > span, .clubhouse-actions button:active, .button:active:not(:disabled) { transform: scale(.97); }
   @keyframes float-ball { 50% { transform: translateY(-3px) rotate(9deg); } }
 }
+.name-lock-hint { display: flex; align-items: flex-start; gap: 7px; color: var(--muted); font-size: .88rem; }
+.name-lock-hint svg { flex: none; margin-top: 2px; }

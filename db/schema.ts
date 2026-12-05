@@ -79,7 +79,20 @@ export const guestProfiles = sqliteTable("philsa_guest_profiles", {
   skillLevel: integer("skill_level").notNull(),
   clubId: text("club_id"),
   matchCategory: text("match_category"),
+  namesLockedUntil: text("names_locked_until"),
 });
+
+export const accounts = sqliteTable("philsa_accounts", {
+  authSubject: text("auth_subject").primaryKey().notNull(),
+  playerKey: text("player_key").notNull().unique(),
+  createdAt: text("created_at").notNull(),
+});
+
+export const accountSessions = sqliteTable("philsa_account_sessions", {
+  tokenHash: text("token_hash").primaryKey().notNull(),
+  playerKey: text("player_key").notNull().references(() => accounts.playerKey, { onDelete: "cascade" }),
+  expiresAt: text("expires_at").notNull(),
+}, (table) => [index("philsa_account_sessions_expiry_idx").on(table.expiresAt)]);
 
 export const playerMatchPreferences = sqliteTable("philsa_match_preferences", {
   playerKey: text("player_key").primaryKey().notNull(),

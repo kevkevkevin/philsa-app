@@ -53,7 +53,8 @@ export type PlayerFields = {
   match_category?: MatchCategory | null;
 };
 
-export type Player = PlayerFields & { id: string };
+export const nameLockDays = 30;
+export type Player = PlayerFields & { id: string; names_locked_until?: string | null };
 
 export type MatchResult = {
   id: string;

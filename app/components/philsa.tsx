@@ -15,6 +15,7 @@ import { HostedPlayDashboard, HostedPlayList } from "./hosted-play";
 import { Leaderboard, RankingCard } from "./leaderboard";
 import { Pickleball, PlayerPortrait } from "./player-art";
 import { usePlayerData } from "@/hooks/use-player-data";
+import { AccountForm, type AccountMode } from "./account";
 import type { Club, PlayerFields } from "@/lib/players";
 import type { HostedCourt, HostedPlay as PlaySummary, RosterPlayer } from "@/lib/hosted-play";
 import type { DoublesSetup } from "@/lib/side-out";
@@ -30,8 +31,9 @@ const navigation = [
 ] as const;
 const mobileNavigation = navigation.filter((item) => item.id !== "profile");
 type View = (typeof navigation)[number]["id"];
+type ProfileIntent = { registerNext?: boolean; club?: Club; returnSessionId?: string; hostAfter?: { venue?: Venue } };
 type Overlay = { type: "host"; venue?: Venue } | { type: "court"; venue: Venue } | { type: "session"; id: string }
-  | { type: "onboarding"; registerNext?: boolean; club?: Club; returnSessionId?: string } | { type: "edit-profile" } | { type: "guest-name" }
+  | ({ type: "onboarding" } & ProfileIntent) | ({ type: "account"; mode: AccountMode } & ProfileIntent) | { type: "edit-profile" } | { type: "guest-name" }
   | { type: "register-club" } | { type: "club-profile"; id: string } | { type: "install" };
 type InstallEvent = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> };
 type MatchSelection = { sessionId: string; courtIndex: number };
@@ -123,6 +125,7 @@ export function Philsa({ today }: { today: string }) {
   const [filter, setFilter] = useState("upcoming");
   const [hostedId, setHostedId] = useState<string>();
   const [notice, setNotice] = useState("");
+  const [signingOut, setSigningOut] = useState(false);
   const [scoreRevision, setScoreRevision] = useState(0);
   const [matchSelection, setMatchSelection] = useState<MatchSelection>();
   const [matchLocation, setMatchLocation] = useState("");
@@ -134,8 +137,8 @@ export function Philsa({ today }: { today: string }) {
   const firstRequest = useRef<Promise<Session[] | null> | null>(null);
   const lastRequest = useRef(0);
   const checkedOnboarding = useRef(false);
-  const { player, clubs, loading: playerLoading, canCreateProfile, profileError } = playerData;
-  const displayName = player?.display_name ?? name;
+  const { player, clubs, loading: playerLoading, canCreateProfile, profileError, authEnabled, signedIn } = playerData;
+  const displayName = player?.display_name ?? (authEnabled ? "" : name);
 
   const refresh = useCallback(async () => {
     const request = ++lastRequest.current;
@@ -260,6 +263,7 @@ export function Philsa({ today }: { today: string }) {
       try { localStorage.setItem(onboardingKey, "1"); } catch { /* Storage is optional. */ }
       if (overlay.returnSessionId) { openSession(overlay.returnSessionId); return; }
     }
+    if (overlay?.type === "account" && overlay.returnSessionId) { openSession(overlay.returnSessionId); return; }
     setOverlay(null);
   }
 
@@ -302,9 +306,42 @@ export function Philsa({ today }: { today: string }) {
     if (view === "match") window.history.replaceState(null, "", "#match");
   }
 
-  function startOnboarding(options: { registerNext?: boolean; club?: Club; returnSessionId?: string } = {}) {
-    if (canCreateProfile) setOverlay({ type: "onboarding", ...options });
+  function startOnboarding(options: ProfileIntent = {}) {
+    if (authEnabled && !signedIn) setOverlay({ type: "account", mode: "login", ...options });
+    else if (canCreateProfile) setOverlay({ type: "onboarding", ...options });
     else setNotice("Guest profiles aren’t available yet.");
+  }
+
+  function requestHost(venue?: Venue) {
+    if (playerLoading) { setNotice("Your profile is loading."); return; }
+    if (authEnabled && !player) startOnboarding({ hostAfter: { venue } });
+    else setOverlay({ type: "host", venue });
+  }
+
+  async function authenticate(intent: ProfileIntent, mode: AccountMode, email: string, password: string) {
+    const result = await playerData.authenticate(mode, { email, password });
+    await refresh();
+    if (!result.player) setOverlay({ ...intent, type: "onboarding" });
+    else if (intent.returnSessionId) openSession(intent.returnSessionId);
+    else if (intent.hostAfter) setOverlay({ type: "host", venue: intent.hostAfter.venue });
+    else if (intent.registerNext) setOverlay({ type: "register-club" });
+    else go("profile");
+    setNotice(mode === "signup" ? "Your account is ready." : "You’re logged in.");
+  }
+
+  async function logOut() {
+    setSigningOut(true);
+    try {
+      await playerData.authenticate("logout");
+      saveName("");
+      setSessions((current) => current.map((session) => ({ ...session, owned: false, joined: false, myJoinPoints: 0 })));
+      setScoreRevision((revision) => revision + 1);
+      await refresh();
+      go("profile");
+      setNotice("You’re logged out.");
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Log out couldn’t be completed.");
+    } finally { setSigningOut(false); }
   }
 
   async function saveProfile(fields: Omit<PlayerFields, "username"> & { username?: string }) {
@@ -314,6 +351,7 @@ export function Philsa({ today }: { today: string }) {
     setNotice(player ? "Profile updated." : `Welcome to PHILSA, ${saved.display_name}!`);
     if (overlay?.type === "onboarding" && overlay.registerNext) setOverlay({ type: "register-club" });
     else if (overlay?.type === "onboarding" && overlay.returnSessionId) openSession(overlay.returnSessionId);
+    else if (overlay?.type === "onboarding" && overlay.hostAfter) setOverlay({ type: "host", venue: overlay.hostAfter.venue });
     else if (overlay?.type === "onboarding" && view !== "match") go("profile");
     else close();
   }
@@ -337,15 +375,7 @@ export function Philsa({ today }: { today: string }) {
 
   async function changeSession(body: Record<string, unknown>) {
     if (firstRequest.current) await firstRequest.current;
-    if (body.action === "create" || body.action === "join") {
-      await playerData.publishMatchPreferences().catch(() => {});
-    }
-    const headers = new Headers({ "Content-Type": "application/json" });
-    if (body.action === "join") {
-      const authorization = await playerData.joinAuthorization();
-      if (authorization) headers.set("Authorization", authorization);
-    }
-    const response = await fetch("/api/sessions", { method: "POST", headers, body: JSON.stringify(body) });
+    const response = await fetch("/api/sessions", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     const data = await response.json() as { id?: string; endedAt?: string; awardedPoints?: number; error?: string };
     if (!response.ok || !data.id) throw new Error(data.error || "The session could not be updated.");
     await refresh();
@@ -442,7 +472,7 @@ export function Philsa({ today }: { today: string }) {
           <div className="topbar-title">{navigation.find((nav) => nav.id === view)?.name}</div>
           <div className="topbar-actions">
             <span className="city"><MapPin size={17} /> <span>Jeddah, Saudi Arabia</span></span>
-            <button className="button button-primary top-host" type="button" onClick={() => setOverlay({ type: "host" })}><Pickleball size={24} /> Host open play</button>
+            <button className="button button-primary top-host" type="button" onClick={() => requestHost()}><Pickleball size={24} /> Host open play</button>
             <button className="profile-button" type="button" aria-label="Player profile" onClick={() => go("profile")}>
               {player || name ? <PlayerPortrait avatar={player?.avatar} name={displayName} size={38} /> : <UserRound size={20} />}
             </button>
@@ -453,10 +483,10 @@ export function Philsa({ today }: { today: string }) {
             <section className="clubhouse-intro" aria-labelledby="clubhouse-title">
               <h1 id="clubhouse-title">{displayName ? `Hi, ${displayName}!` : "See you on the court!"}</h1>
               <RankingCard key={player?.id ?? "guest"} player={player} open={() => go("leaderboard")} scoreRevision={scoreRevision}
-                create={canCreateProfile ? () => startOnboarding() : undefined} />
+                create={canCreateProfile || authEnabled ? () => startOnboarding() : undefined} />
             </section>
             <div className="clubhouse-actions">
-              <button type="button" onClick={() => setOverlay({ type: "host" })}><span className="quick-icon quick-host"><Pickleball size={28} /></span><span><strong>Host open play</strong><small>Set the court and time</small></span></button>
+              <button type="button" onClick={() => requestHost()}><span className="quick-icon quick-host"><Pickleball size={28} /></span><span><strong>Host open play</strong><small>Set the court and time</small></span></button>
               <button type="button" onClick={() => go("match")}><span className="quick-icon quick-score"><Play size={19} /></span><span><strong>Live scores</strong><small>Follow games by location</small></span></button>
             </div>
             <div className="home-grid">
@@ -473,7 +503,7 @@ export function Philsa({ today }: { today: string }) {
           {view === "open-play" && (hostedId ? <HostedPlayDashboard key={hostedId} id={hostedId} back={hostedList} start={startHostedMatch}
             score={(play, court) => void scoreHostedMatch(play, court)} end={endSession} /> : <section className="screen">
             <header className="screen-heading"><div><p className="section-kicker"><CalendarDays size={17} /> PLAY TOGETHER</p><h1>Open play</h1><p>Find a session, join the roster, or start one of your own.</p></div>
-              <button className="button button-primary" type="button" onClick={() => setOverlay({ type: "host" })}><Pickleball size={22} /> Host open play</button></header>
+              <button className="button button-primary" type="button" onClick={() => requestHost()}><Pickleball size={22} /> Host open play</button></header>
             <div className="tabs play-tabs" aria-label="Filter open play">
               {[["upcoming", "Upcoming"], ["beginner", "Beginner friendly"], ["mine", "My sessions"], ["hosted", "Hosted by me"]].map(([value, label]) =>
                 <button key={value} className="tab" type="button" aria-pressed={filter === value} onClick={() => {
@@ -482,7 +512,7 @@ export function Philsa({ today }: { today: string }) {
                 }}>{label}</button>)}
             </div>
             {loadError && <div className="load-error" role="alert"><span>{loadError}</span><button className="text-link" type="button" onClick={() => void refresh()}>Try again</button></div>}
-            {filter === "hosted" ? <HostedPlayList manage={manageHosted} create={() => setOverlay({ type: "host" })} /> :
+            {filter === "hosted" ? <HostedPlayList manage={manageHosted} create={() => requestHost()} /> :
               displayed.length > 0 ? <div className="session-list open-play-grid">
               {displayed.map((session, index) => <SessionCard key={session.id} session={session} open={() => openSession(session.id)} index={index} />)}
             </div> : <div className="empty"><CalendarDays size={26} /><h3>{loading ? "Loading sessions…" : filter === "mine" ? "Your sessions will appear here" : "No sessions at this level"}</h3>
@@ -502,20 +532,23 @@ export function Philsa({ today }: { today: string }) {
             loading={playerLoading} error={profileError} canCreateProfile={canCreateProfile} edit={() => setOverlay({ type: "edit-profile" })}
             start={() => canCreateProfile ? startOnboarding() : setOverlay({ type: "guest-name" })}
             openSession={openSession} browsePlay={() => go("open-play")} browseClubs={() => go("clubs")} retry={() => void playerData.reloadPlayer()}
+            logIn={authEnabled && !signedIn ? () => setOverlay({ type: "account", mode: "login" }) : undefined}
+            signUp={authEnabled && !signedIn ? () => setOverlay({ type: "account", mode: "signup" }) : undefined}
+            logOut={signedIn ? () => void logOut() : undefined} signingOut={signingOut}
             install={() => setOverlay({ type: "install" })} openLeaderboard={() => go("leaderboard")} scoreRevision={scoreRevision} />}
         </main>
       </div>
       <nav className="bottom-nav" aria-label="Mobile navigation">
         {mobileNavigation.slice(0, 3).map(({ id, icon: Icon, mobile }) => <button key={id} type="button" aria-current={view === id ? "page" : undefined} onClick={() => go(id)}><Icon size={21} />{mobile}</button>)}
-        <button className="bottom-host" type="button" onClick={() => setOverlay({ type: "host" })}><span><Pickleball size={34} /></span>Host</button>
+        <button className="bottom-host" type="button" onClick={() => requestHost()}><span><Pickleball size={34} /></span>Host</button>
         {mobileNavigation.slice(3).map(({ id, icon: Icon, mobile }) => <button key={id} type="button" aria-label={id === "leaderboard" ? "Ranks leaderboard" : undefined} aria-current={view === id ? "page" : undefined} onClick={() => go(id)}><Icon size={21} />{mobile}</button>)}
       </nav>
       {overlay?.type === "host" && <Dialog key="host" title="Host open play" description="Set the court, time, price and number of player spots." onClose={close}>
         <HostForm today={today} name={displayName} profileName={player?.display_name} venue={overlay.venue} save={host} />
       </Dialog>}
-      {overlay?.type === "court" && <Dialog key="court" title={overlay.venue.name} description={overlay.venue.type} onClose={close}><VenueDetails venue={overlay.venue} host={() => setOverlay({ type: "host", venue: overlay.venue })} /></Dialog>}
+      {overlay?.type === "court" && <Dialog key="court" title={overlay.venue.name} description={overlay.venue.type} onClose={close}><VenueDetails venue={overlay.venue} host={() => requestHost(overlay.venue)} /></Dialog>}
       {overlay?.type === "session" && <Dialog key={overlay.id} title={activeSession?.title || "Open play"} onClose={close}>
-        {activeSession ? <SessionDetails session={activeSession} player={player} profileLoading={playerLoading}
+        {activeSession ? <SessionDetails session={activeSession} player={player} profileLoading={playerLoading} needsAccount={authEnabled && !signedIn}
           createProfile={() => startOnboarding({ returnSessionId: activeSession.id })} matches={live.matches} update={(action) => update(activeSession, action)}
           startMatch={(index) => startCourtMatch(activeSession, index)} manage={() => manageHosted(activeSession.id)} />
           : <div className="dialog-stack"><p>{loading ? "Loading session…" : loadError || "This session is no longer listed."}</p>
@@ -529,8 +562,12 @@ export function Philsa({ today }: { today: string }) {
           change={(action) => live.change(matchSession.id, matchCourtIndex, activeMatch?.version ?? 0, action)}
           startProfile={() => startOnboarding()} openProfile={() => go("profile")} />}
       </Dialog>}
+      {overlay?.type === "account" && <Dialog key={overlay.mode} title={overlay.mode === "signup" ? "Sign up for PHILSA" : "Log in to PHILSA"} onClose={close}>
+        <AccountForm mode={overlay.mode} choose={(mode) => setOverlay({ ...overlay, mode })}
+          submit={(email, password) => authenticate(overlay, overlay.mode, email, password)} />
+      </Dialog>}
       {overlay?.type === "onboarding" && <Dialog key="onboarding" title="Welcome to PHILSA" onClose={close}>
-        <Onboarding name={name} clubs={clubs} initialClub={overlay.club?.id} save={saveProfile} skip={close} />
+        <Onboarding name={authEnabled ? "" : name} clubs={clubs} initialClub={overlay.club?.id} signedIn={signedIn} save={saveProfile} skip={close} />
       </Dialog>}
       {overlay?.type === "edit-profile" && player && <Dialog key="edit-profile" title="Edit profile" onClose={close}>
         <ProfileEditor player={player} clubs={clubs} save={saveProfile} />

@@ -1,11 +1,11 @@
 "use client";
 
 import { useEffect, useId, useState, type FormEvent } from "react";
-import { CalendarDays, Check, CircleDot, ExternalLink, ImagePlus, MapPin, Pencil, Plus, Search, Smartphone, Sparkles, Trophy, UserRound, UsersRound } from "lucide-react";
+import { CalendarDays, Check, CircleDot, ExternalLink, ImagePlus, LockKeyhole, LogOut, MapPin, Pencil, Plus, Search, Smartphone, Sparkles, Trophy, UserRound, UsersRound } from "lucide-react";
 import { loadMatchHistory } from "@/hooks/use-player-data";
 import { displayDate, jeddahTime, sessionCourtLabel, type Session } from "@/lib/play";
 import { bannerMimeTypes, bannerUploadLimit } from "@/lib/club-banners";
-import { avatars, matchCategory, matchCategoryLabels, saudiCities, skillLevels, type Club, type MatchCategory, type MatchResult, type Player, type PlayerAvatar, type PlayerFields, type PlayerSkill } from "@/lib/players";
+import { avatars, matchCategory, matchCategoryLabels, nameLockDays, saudiCities, skillLevels, type Club, type MatchCategory, type MatchResult, type Player, type PlayerAvatar, type PlayerFields, type PlayerSkill } from "@/lib/players";
 import { RankingCard } from "./leaderboard";
 import { PlayerPortrait } from "./player-art";
 
@@ -54,9 +54,10 @@ function ClubSelect({ clubs, value, onChange }: { clubs: Club[]; value: string |
   );
 }
 
-export function Onboarding({ name, clubs, initialClub, save, skip }: { name: string; clubs: Club[]; initialClub?: string; save: SavePlayer; skip: () => void }) {
+export function Onboarding({ name, clubs, initialClub, signedIn, save, skip }: { name: string; clubs: Club[]; initialClub?: string; signedIn: boolean; save: SavePlayer; skip: () => void }) {
   const [step, setStep] = useState(1);
   const [displayName, setDisplayName] = useState(name);
+  const [username, setUsername] = useState("");
   const [city, setCity] = useState("");
   const [avatar, setAvatar] = useState<PlayerAvatar>("🐼");
   const [skill, setSkill] = useState<PlayerSkill | null>(null);
@@ -83,7 +84,7 @@ export function Onboarding({ name, clubs, initialClub, save, skip }: { name: str
     if (step === 2) { setStep(3); return; }
     setSaving(true);
     try {
-      await save({ display_name: displayName, city, avatar, skill_level: skill, club_id: club, match_category: category });
+      await save({ display_name: displayName, username, city, avatar, skill_level: skill, club_id: club, match_category: category });
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Your profile couldn’t be saved.");
     } finally {
@@ -100,6 +101,9 @@ export function Onboarding({ name, clubs, initialClub, save, skip }: { name: str
         <div className="onboarding-intro"><span className="onboarding-avatar"><PlayerPortrait avatar={avatar} size={46} /></span><div><h3>Make it yours</h3><p>Introduce yourself to the PHILSA crew.</p></div></div>
         <label>Display name<input value={displayName} onChange={(event) => setDisplayName(event.target.value)}
           placeholder="What should players call you?" maxLength={40} minLength={2} autoComplete="nickname" required /></label>
+        <label>Username<input value={username} onChange={(event) => setUsername(event.target.value)}
+          minLength={3} maxLength={24} pattern="[a-zA-Z0-9][a-zA-Z0-9_]{2,23}" autoCapitalize="none" autoComplete="username" required /></label>
+        <p className="name-lock-hint"><LockKeyhole size={16} /> Your display name and username are locked for {nameLockDays} days after you save them.</p>
         <AvatarPicker avatar={avatar} onChange={setAvatar} />
       </> : step === 2 ? <>
         <div className="onboarding-intro level-intro"><span className="onboarding-avatar"><Sparkles size={24} /></span><div><h3>Find your level</h3><p>You can change this as your game grows.</p></div></div>
@@ -117,7 +121,7 @@ export function Onboarding({ name, clubs, initialClub, save, skip }: { name: str
         <SaudiCity city={city} onChange={setCity} />
         <ClubSelect clubs={clubs} value={club} onChange={setClub} />
         <MatchCategorySelect value={category} choose={setCategory} />
-        <p className="onboarding-note">Your profile is linked to this browser.</p>
+        <p className="onboarding-note">{signedIn ? "Log in on any device to use this profile." : "Your profile is linked to this browser."}</p>
       </>}
       {error && <p className="form-error" role="alert">{error}</p>}
       <div className="onboarding-actions">
@@ -131,6 +135,8 @@ export function Onboarding({ name, clubs, initialClub, save, skip }: { name: str
 
 export function ProfileEditor({ player, clubs, save }: { player: Player; clubs: Club[]; save: SavePlayer }) {
   const [details, setDetails] = useState<PlayerFields>(player);
+  const unlock = player.names_locked_until ? new Date(player.names_locked_until) : null;
+  const namesLocked = Boolean(unlock && unlock.getTime() > Date.now());
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
 
@@ -154,8 +160,12 @@ export function ProfileEditor({ player, clubs, save }: { player: Player; clubs: 
   return (
     <form className="dialog-stack" onSubmit={submit}>
       <AvatarPicker avatar={details.avatar} onChange={(value) => change("avatar", value)} />
-      <label>Display name<input value={details.display_name} onChange={(event) => change("display_name", event.target.value)} minLength={2} maxLength={40} autoComplete="nickname" required /></label>
-      <label>Username<input value={details.username} onChange={(event) => change("username", event.target.value)} minLength={3} maxLength={24} autoCapitalize="none" autoComplete="username" required /></label>
+      <label>Display name<input value={details.display_name} onChange={(event) => change("display_name", event.target.value)} readOnly={namesLocked}
+        aria-describedby={namesLocked ? "name-lock-until" : undefined} minLength={2} maxLength={40} autoComplete="nickname" required /></label>
+      <label>Username<input value={details.username} onChange={(event) => change("username", event.target.value)} readOnly={namesLocked}
+        aria-describedby={namesLocked ? "name-lock-until" : undefined} minLength={3} maxLength={24} autoCapitalize="none" autoComplete="username" required /></label>
+      {namesLocked && unlock && <p id="name-lock-until" className="name-lock-hint"><LockKeyhole size={16} />
+        Names unlock on {new Intl.DateTimeFormat("en-SA", { timeZone: "Asia/Riyadh", dateStyle: "medium", timeStyle: "short" }).format(unlock)}.</p>}
       <SaudiCity city={details.city} onChange={(value) => change("city", value)} />
       <label>Skill level<select value={details.skill_level} onChange={(event) => change("skill_level", Number(event.target.value) as PlayerSkill)}>
         {skillLevels.map((level) => <option key={level.value} value={level.value}>{level.value}.0 {level.name}</option>)}
@@ -209,7 +219,7 @@ function ProfileHistory({ playerId }: { playerId: string }) {
     setLoading(true);
     setError("");
     try {
-      const page = await loadMatchHistory(playerId, matches.length);
+      const page = await loadMatchHistory(matches.length);
       setMatches((current) => [...current, ...page.items]);
       setMore(page.more);
     } catch (cause) {
@@ -221,7 +231,7 @@ function ProfileHistory({ playerId }: { playerId: string }) {
 
   useEffect(() => {
     let active = true;
-    void loadMatchHistory(playerId, 0).then(({ items, more: hasMore }) => {
+    void loadMatchHistory(0).then(({ items, more: hasMore }) => {
       if (active) { setMatches(items); setMore(hasMore); }
     }).catch((cause: Error) => { if (active) setError(cause.message); })
       .finally(() => { if (active) setLoading(false); });
@@ -246,10 +256,11 @@ function ProfileHistory({ playerId }: { playerId: string }) {
   );
 }
 
-export function PlayerProfile({ player, club, sessions, loading, canCreateProfile, error, edit, start, openSession, browsePlay, browseClubs, retry, install, openLeaderboard, scoreRevision }: {
+export function PlayerProfile({ player, club, sessions, loading, canCreateProfile, error, edit, start, openSession, browsePlay, browseClubs, retry, install, openLeaderboard, scoreRevision, logIn, signUp, logOut, signingOut }: {
   player: Player | null; club?: Club; sessions: Session[]; loading: boolean; canCreateProfile: boolean; error: string; edit: () => void; start: () => void;
   openSession: (id: string) => void; browsePlay: () => void; browseClubs: () => void; retry: () => void; install: () => void; openLeaderboard: () => void;
   scoreRevision: number;
+  logIn?: () => void; signUp?: () => void; logOut?: () => void; signingOut: boolean;
 }) {
   if (!player) return (
     <section className="screen">
@@ -257,10 +268,14 @@ export function PlayerProfile({ player, club, sessions, loading, canCreateProfil
       <div className="empty">
         <UserRound size={28} />
         <h3>{loading ? "Loading your profile…" : error || (canCreateProfile ? "Make yourself at home" : "You’re playing as a guest")}</h3>
-        {!loading && !error && <p>{canCreateProfile ? "Set your skill level and club, then track your upcoming sessions and match results." : "Use a guest name when you host or join open play."}</p>}
-        {!loading && <button className="button button-primary" type="button" onClick={error ? retry : start}>
+        {!loading && !error && <p>{logIn ? "Log in to keep your profile, games, and points on any device." : canCreateProfile ? "Set your skill level and club, then track your upcoming sessions and match results." : "Use a guest name when you host or join open play."}</p>}
+        {!loading && !error && logIn && signUp ? <div className="button-row">
+          <button className="button button-primary" type="button" onClick={logIn}>Log in</button>
+          <button className="button button-secondary" type="button" onClick={signUp}>Sign up</button>
+        </div> : !loading && <button className="button button-primary" type="button" onClick={error ? retry : start}>
           {error ? "Try again" : canCreateProfile ? "Create my profile" : "Edit guest name"}
         </button>}
+        {logOut && <button className="text-link" type="button" onClick={logOut} disabled={signingOut}>{signingOut ? "Logging out…" : "Log out"}</button>}
       </div>
     </section>
   );
@@ -300,7 +315,10 @@ export function PlayerProfile({ player, club, sessions, loading, canCreateProfil
         </section>
         <ProfileHistory key={player.id} playerId={player.id} />
       </div>
-      <button className="button button-secondary profile-install" type="button" onClick={install}><Smartphone size={17} /> Install PHILSA</button>
+      <div className="button-row profile-install">
+        <button className="button button-secondary" type="button" onClick={install}><Smartphone size={17} /> Install PHILSA</button>
+        {logOut && <button className="button button-secondary" type="button" onClick={logOut} disabled={signingOut}><LogOut size={17} /> {signingOut ? "Logging out…" : "Log out"}</button>}
+      </div>
     </section>
   );
 }
