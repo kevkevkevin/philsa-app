@@ -18,7 +18,7 @@ export type LiveMatch = {
 };
 
 export type LiveMatchAction =
-  | { action: "start"; id: string; setup: DoublesSetup; rosterIds?: string[] }
+  | { action: "start"; id: string; setup: Omit<DoublesSetup, "players">; rosterIds: string[] }
   | { action: "rally"; id: string; winner: Team }
   | { action: "undo" | "end"; id: string };
 

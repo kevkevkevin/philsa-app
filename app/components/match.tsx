@@ -44,12 +44,12 @@ function CourtDiagram({ setup, state, avatars }: { setup: DoublesSetup; state: D
   </div>;
 }
 
-function SetupForm({ session, courtIndex = 0, venue = venues[0].name, court = "Court 1", previous, pending, start }: {
-  session?: Session; courtIndex?: number; venue?: string; court?: string; previous?: DoublesSetup;
-  pending: boolean; start: (setup: DoublesSetup, venue: string, court: string) => void;
+function PracticeSetup({ venue = venues[0].name, court = "Court 1", previous, start }: {
+  venue?: string; court?: string; previous?: DoublesSetup;
+  start: (setup: DoublesSetup, venue: string, court: string) => void;
 }) {
-  const [legacy] = useState(() => previous ? null : readSavedMatch(session?.id, courtIndex));
-  const [names, setNames] = useState(() => previous?.players ?? legacy?.players ?? Array.from({ length: 4 }, (_, index) => session?.players[courtIndex * 4 + index] ?? ""));
+  const [legacy] = useState(() => previous ? null : readSavedMatch());
+  const [names, setNames] = useState(() => previous?.players ?? legacy?.players ?? ["", "", "", ""]);
   const [server, setServer] = useState<PlayerIndex>(() => previous?.start.server ?? (legacy?.server as PlayerIndex | undefined) ?? 0);
   const [receiver, setReceiver] = useState<PlayerIndex>(() => previous?.start.receiver ?? (legacy?.receiver as PlayerIndex | undefined) ?? 2);
   const [target, setTarget] = useState<DoublesSetup["target"]>(() => previous?.target ?? targets.find((value) => value === legacy?.target) ?? 11);
@@ -63,8 +63,8 @@ function SetupForm({ session, courtIndex = 0, venue = venues[0].name, court = "C
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
-    const location = session?.venue || String(data.get("venue")).trim();
-    const selectedCourt = session ? sessionCourts(session)[courtIndex] : String(data.get("court")).trim();
+    const location = String(data.get("venue")).trim();
+    const selectedCourt = String(data.get("court")).trim();
     setError("");
     try {
       if (!location || !selectedCourt) throw new Error("Enter a venue and court.");
@@ -80,10 +80,10 @@ function SetupForm({ session, courtIndex = 0, venue = venues[0].name, court = "C
 
   return <form className="form-panel dialog-stack" onSubmit={submit}>
     <h2><UsersRound size={20} /> Match lineup</h2>
-    {!session && <div className="field-pair">
+    <div className="field-pair">
       <label>Location<input name="venue" defaultValue={legacy?.venue ?? venue} maxLength={120} required /></label>
       <label>Court<input name="court" defaultValue={legacy?.court ?? court} maxLength={40} required /></label>
-    </div>}
+    </div>
     {legacy?.points.length ? <label className="resume-score">
       <input type="checkbox" checked={resume} onChange={(event) => setResume(event.target.checked)} />
       Resume the saved device score of {initialScore.join("–")}
@@ -119,7 +119,7 @@ function SetupForm({ session, courtIndex = 0, venue = venues[0].name, court = "C
       {targets.map((value) => <option key={value} value={value}>{value} points</option>)}
     </select></label>
     {error && <p className="form-error" role="alert">{error}</p>}
-    <button className="button button-primary wide" disabled={pending}><Play size={17} /> {pending ? "Starting…" : resume ? "Resume match" : "Start match"}</button>
+    <button className="button button-primary wide"><Play size={17} /> {resume ? "Resume match" : "Start match"}</button>
   </form>;
 }
 
@@ -203,13 +203,12 @@ export function ScorePanel({ match, venue, court, editable, canSave = editable, 
   </div>;
 }
 
-export function HostedMatch({ session, courtIndex, match, change, playerId, startProfile, openProfile }: {
+export function HostedMatch({ session, courtIndex, match, change, playerId, setUp, startProfile, openProfile }: {
   session: Session; courtIndex: number; match?: LiveMatch; change: (action: LiveMatchAction) => Promise<unknown>;
-  playerId?: string; startProfile: () => void; openProfile: () => void;
+  playerId?: string; setUp: () => void; startProfile: () => void; openProfile: () => void;
 }) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
-  const [newMatch, setNewMatch] = useState(false);
   const editable = session.owned && !session.endedAt;
 
   async function mutate(action: LiveMatchAction) {
@@ -217,19 +216,17 @@ export function HostedMatch({ session, courtIndex, match, change, playerId, star
     setError("");
     try {
       await change(action);
-      if (action.action === "start") setNewMatch(false);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "The match couldn’t be updated.");
     } finally { setPending(false); }
   }
 
   return <div className="dialog-stack">
-    {match && (!newMatch || !editable) ?
+    {match ?
       <ScorePanel match={match} venue={session.venue} court={sessionCourts(session)[courtIndex]} editable={editable} canSave={session.owned}
-        pending={pending} playerId={playerId} action={(action) => void mutate(action)} restart={() => setNewMatch(true)}
+        pending={pending} playerId={playerId} action={(action) => void mutate(action)} restart={setUp}
         startProfile={startProfile} openProfile={openProfile} />
-      : editable ? <SetupForm session={session} courtIndex={courtIndex} previous={match?.setup} pending={pending}
-        start={(setup) => void mutate({ action: "start", id: crypto.randomUUID(), setup })} />
+      : editable ? <button className="button button-primary wide" type="button" onClick={setUp}><Play size={17} /> Start match from roster</button>
         : <p>{session.endedAt ? "This session has ended." : "This court is waiting for the host to start a match."}</p>}
     {error && <p className="form-error" role="alert">{error}</p>}
   </div>;
@@ -266,7 +263,7 @@ export function PracticeScorekeeper({ back, playerId, startProfile, openProfile 
           return current;
         });
       }} restart={() => setNewMatch(true)} startProfile={startProfile} openProfile={openProfile} />
-      : <SetupForm previous={practice?.setup} venue={practice?.venue} court={practice?.court} pending={false} start={(setup, venue, court) => {
+      : <PracticeSetup previous={practice?.setup} venue={practice?.venue} court={practice?.court} start={(setup, venue, court) => {
         setPractice({ id: crypto.randomUUID(), venue, court, setup, rallies: [], ended: false, updatedAt: new Date().toISOString() });
         setNewMatch(false);
       }} />}

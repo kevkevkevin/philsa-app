@@ -3,7 +3,7 @@ import { getDatabase } from "@/db/runtime";
 import { isAppJson, uuidPattern } from "@/lib/guest";
 import { courtIndexValid, liveWindow, matchStatus, type LiveMatch } from "@/lib/live-matches";
 import { rosterIdPattern } from "@/lib/hosted-play";
-import { courtNames, displayMatch, gameRoster, registeredPlayers, type MatchRow } from "@/lib/hosted-storage";
+import { courtNames, displayMatch, registeredPlayers, type MatchRow } from "@/lib/hosted-storage";
 import { gameWinner, readSetup, scoreGame, type DoublesSetup, type Team } from "@/lib/side-out";
 
 export const dynamic = "force-dynamic";
@@ -68,30 +68,23 @@ export async function POST(request: Request) {
     let checkedInKeys: string[] = [];
     if (action === "start") {
       if (current && matchStatus(current) === "Live") return fail("End the current match before starting another.", 409);
-      try { setup = readSetup(body.setup); }
-      catch (error) { return fail(error instanceof Error ? error.message : "Invalid match setup.", 400); }
-      const roster = await registeredPlayers(db, sessionId);
-      if (body.rosterIds !== undefined) {
-        const ids: unknown = body.rosterIds;
-        if (!Array.isArray(ids) || ids.length !== 4 || new Set(ids).size !== 4 ||
-            ids.some((value) => typeof value !== "string" || !rosterIdPattern.test(value))) {
-          return fail("Choose four different players from the roster.", 400);
-        }
-        const picked = roster.filter((player) => ids.includes(player.id));
-        if (picked.length !== 4 || picked.some((player) => !player.checkedIn)) {
-          return fail("Check in all four players before starting the match.", 409);
-        }
-        const labels = new Map(picked.map((player) => [player.id, player.label]));
-        setup = { ...setup, players: ids.map((id) => labels.get(id)!) as DoublesSetup["players"] };
-        checkedInKeys = picked.map((player) => player.key);
-        rosterIds = JSON.stringify(ids);
-      } else {
-        rosterIds = JSON.stringify(gameRoster(null, setup.players, roster));
+      const ids = body.rosterIds;
+      if (!Array.isArray(ids) || ids.length !== 4 || new Set(ids).size !== 4 ||
+          ids.some((value) => typeof value !== "string" || !rosterIdPattern.test(value))) {
+        return fail("Choose four different players from this open-play roster.", 400);
       }
-      const participants = (JSON.parse(rosterIds) as (string | null)[]).map((rosterId) => roster.find((player) => player.id === rosterId));
-      playerAvatars = JSON.stringify(participants.map((player) => player?.avatar ?? null));
-      rankedProfiles = checkedInKeys.length === 4 && setup.start.score.every((point) => point === 0) &&
-        participants.every((player) => player?.profileId) ? JSON.stringify(participants.map((player) => player?.profileId)) : null;
+      const roster = await registeredPlayers(db, sessionId);
+      const participants = ids.map((rosterId) => roster.find((player) => player.id === rosterId)).filter((player) => player !== undefined);
+      if (participants.length !== 4) return fail("Choose players who are still registered for this open play.", 409);
+      if (participants.some((player) => !player.checkedIn)) return fail("Check in all four players before starting the match.", 409);
+      const options = body.setup as Partial<DoublesSetup> | null | undefined;
+      try { setup = readSetup({ players: participants.map((player) => player.label), target: options?.target, start: options?.start }); }
+      catch (error) { return fail(error instanceof Error ? error.message : "Invalid match setup.", 400); }
+      checkedInKeys = participants.map((player) => player.key);
+      rosterIds = JSON.stringify(ids);
+      playerAvatars = JSON.stringify(participants.map((player) => player.avatar ?? null));
+      rankedProfiles = setup.start.score.every((point) => point === 0) && participants.every((player) => player.profileId)
+        ? JSON.stringify(participants.map((player) => player.profileId)) : null;
     } else {
       if (!row || !current || current.ended) return fail("There is no active match on this court.", 409);
       setup = current.setup;

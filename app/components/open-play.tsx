@@ -146,7 +146,7 @@ export function HostForm({ today, name, profileName, venue, save }: {
   );
 }
 
-function SessionCourts({ session, matches, startMatch }: { session: Session; matches: LiveMatch[]; startMatch: (courtIndex: number) => void }) {
+function SessionCourts({ session, matches, openCourt }: { session: Session; matches: LiveMatch[]; openCourt: (courtIndex: number, match?: LiveMatch) => void }) {
   return (
     <section className="session-courts" aria-labelledby="session-courts-heading">
       <h3 id="session-courts-heading"><LayoutGrid size={17} /> Courts</h3>
@@ -154,10 +154,10 @@ function SessionCourts({ session, matches, startMatch }: { session: Session; mat
         const match = matches.find((item) => item.sessionId === session.id && item.courtIndex === index);
         const score = match?.state.score;
         const editable = session.owned && !session.endedAt;
-        const action = editable ? (match && matchStatus(match) !== "Ended" ? "Manage match" : "Set up a match") : "View score";
+        const action = editable && !match ? "Start match" : editable && match && matchStatus(match) === "Live" ? "Manage match" : "View score";
         return <li key={index}>
           <div><strong>{court}</strong>{score && <span className="court-score"> · {score.join("–")}</span>}</div>
-          {(editable || match) && <button className="button button-soft" type="button" onClick={() => startMatch(index)}>
+          {(editable || match) && <button className="button button-soft" type="button" onClick={() => openCourt(index, match)}>
             <Play size={15} /> {action}<span className="sr-only"> on {court}</span>
           </button>}
         </li>;
@@ -166,10 +166,10 @@ function SessionCourts({ session, matches, startMatch }: { session: Session; mat
   );
 }
 
-export function SessionDetails({ session, player, profileLoading, needsAccount, createProfile, matches, update, startMatch, manage }: {
+export function SessionDetails({ session, player, profileLoading, needsAccount, createProfile, matches, update, openCourt, manage }: {
   session: Session; player: Player | null; profileLoading: boolean; needsAccount: boolean; createProfile: () => void;
   update: (action: SessionAction) => Promise<void>;
-  startMatch: (courtIndex: number) => void; matches: LiveMatch[]; manage: () => void;
+  openCourt: (courtIndex: number, match?: LiveMatch) => void; matches: LiveMatch[]; manage: () => void;
 }) {
   const [pending, setPending] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
@@ -248,7 +248,7 @@ export function SessionDetails({ session, player, profileLoading, needsAccount, 
         </div>
       ) : <p className="sample-note">{spots === 0 ? "All spots are filled." : "This session has already started."}</p>}
       <MapPreview query={mapQuery} link={session.mapUrl} name={session.venue} />
-      <SessionCourts session={session} matches={matches} startMatch={startMatch} />
+      <SessionCourts session={session} matches={matches} openCourt={openCourt} />
     </div>
   );
 }

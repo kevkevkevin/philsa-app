@@ -475,7 +475,8 @@ input[readonly] { background-color: #f6f7fb; }
 .hosted-summary strong { font: 700 1.45rem/1 var(--display); color: var(--blue-dark); }
 .hosted-summary span { color: var(--muted); font-size: .75rem; font-weight: 750; }
 .hosted-grid { display: grid; grid-template-columns: minmax(0,1.1fr) minmax(0,1fr); gap: 10px; align-items: start; }
-.hosted-roster h2 { margin-bottom: 8px; }
+.hosted-roster h2 { margin-bottom: 8px; scroll-margin-top: 80px; }
+.host-lineup-note { display: grid; justify-items: start; gap: 4px; }
 .hosted-roster li { display: grid; grid-template-columns: minmax(0,1fr) auto auto; gap: 5px 8px; align-items: center; padding: 7px 0; border-bottom: 1px solid var(--line); }
 .hosted-roster li:last-child { border-bottom: 0; }
 .hosted-roster .hosted-roster-closed li { grid-template-columns: minmax(0, 1fr) auto; }

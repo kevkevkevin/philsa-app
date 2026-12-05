@@ -7,7 +7,7 @@ import { positions } from "@/lib/side-out";
 
 export function LiveMatchBoard({ sessions, matches, location, selectLocation, loading, error, refresh, open, practice }: {
   sessions: Session[]; matches: LiveMatch[]; location: string; selectLocation: (name: string) => void;
-  loading: boolean; error: string; refresh: () => void; open: (session: Session, index: number) => void; practice: () => void;
+  loading: boolean; error: string; refresh: () => void; open: (session: Session, index: number, match?: LiveMatch) => void; practice: () => void;
 }) {
   const locations = [...new Set(sessions.map((session) => session.venue))].sort((a, b) => a.localeCompare(b));
   const activeLocation = locations.includes(location) ? location : "";
@@ -50,8 +50,8 @@ export function LiveMatchBoard({ sessions, matches, location, selectLocation, lo
                 {call && <p className="court-card-serve">{call.call} · {match.setup.players[match.state.server]} serving</p>}
               </> : <p className="court-card-serve">{loading ? "Checking for a score…" : "Waiting for the host to start"}</p>}
               {(match || session.owned) && <button className={`button ${session.owned ? "button-soft" : "button-secondary"} wide`} type="button"
-                disabled={!match && loading} onClick={() => open(session, index)}>
-                {session.owned ? match ? "Manage match" : "Start match" : "View score"}<span className="sr-only"> on {court}</span>
+                disabled={!match && loading} onClick={() => open(session, index, match)}>
+                {session.owned && !match ? "Start match" : session.owned && stage === "Live" ? "Manage match" : "View score"}<span className="sr-only"> on {court}</span>
               </button>}
             </article>;
           })}

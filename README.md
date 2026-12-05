@@ -39,6 +39,8 @@ Leaderboard scores start at 200. A completed match started from the hosted roste
 
 Open-play details show the host and joined players. Hosts list a price per player in SAR, including free sessions. Players join with their profile and earn 5 points once per session while registered. Leaving or cancelling removes the join bonus. The host's automatically reserved spot and demo sessions carry no join bonus.
 
+Open **Start match** from a court or **Hosted by me → Manage** to set up a match. The host checks in players on the session roster, then picks four or uses Smart matchmaking. Suggestions give priority to players with fewer games and balance the teams by skill rating. The host can filter for women’s or men’s doubles and choose who serves and receives first.
+
 Ending a session closes the roster and scorekeeper, marks ongoing matches unfinished, and keeps completed games in the host dashboard. Hosts can reopen the results from **Open play → Hosted by me**.
 
 ## Artwork
