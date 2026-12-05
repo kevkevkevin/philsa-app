@@ -1,6 +1,6 @@
-import { env } from "cloudflare:workers";
+import { getBannerStorage, getDatabase } from "@/db/runtime";
 import { bannerMimeTypes, bannerUploadLimit, clubBannerUrl } from "@/lib/club-banners";
-import { readGuestIdentity, uuidPattern } from "@/lib/guest";
+import { isAppOrigin, readGuestIdentity, uuidPattern } from "@/lib/guest";
 
 export const dynamic = "force-dynamic";
 const fail = (error: string, status: number) => Response.json({ error }, { status, headers: { "Cache-Control": "no-store" } });
@@ -34,7 +34,8 @@ async function readImage(request: Request) {
 }
 
 export async function GET(request: Request) {
-  const { DB, BUCKET } = env;
+  const DB = getDatabase();
+  const BUCKET = getBannerStorage();
   const id = new URL(request.url).searchParams.get("club");
   if (!id || !uuidPattern.test(id)) return new Response(null, { status: 404 });
   if (!DB || !BUCKET) return new Response(null, { status: 503 });
@@ -42,20 +43,19 @@ export async function GET(request: Request) {
   if (!row?.banner_key) return new Response(null, { status: 404 });
   const object = await BUCKET.get(row.banner_key);
   if (!object) return new Response(null, { status: 404 });
-  const headers = new Headers({ "Cache-Control": "private, max-age=300", "X-Content-Type-Options": "nosniff", ETag: object.httpEtag });
-  object.writeHttpMetadata(headers);
+  const headers = new Headers({ "Cache-Control": "private, max-age=300", "X-Content-Type-Options": "nosniff",
+    "Content-Type": object.contentType, ETag: object.etag });
   return new Response(object.body, { headers });
 }
 
 export async function POST(request: Request) {
-  const url = new URL(request.url);
-  const origin = request.headers.get("Origin");
-  if (origin && origin !== url.origin) return fail("Invalid request.", 403);
-  const id = url.searchParams.get("club");
+  if (!isAppOrigin(request)) return fail("Invalid request.", 403);
+  const id = new URL(request.url).searchParams.get("club");
   if (!id || !uuidPattern.test(id)) return fail("Club could not be found.", 404);
   const owner = readGuestIdentity(request);
   if (!owner) return fail("Only the club owner can upload its banner.", 403);
-  const { DB, BUCKET } = env;
+  const DB = getDatabase();
+  const BUCKET = getBannerStorage();
   if (!DB || !BUCKET) return fail("Banner storage is unavailable.", 503);
   const type = request.headers.get("Content-Type") as BannerType;
   if (!bannerMimeTypes.includes(type)) return fail("Choose a JPEG, PNG, or WebP image.", 415);
@@ -67,7 +67,7 @@ export async function POST(request: Request) {
     if (!bytes) return fail("Choose an image smaller than 4 MB.", 413);
     if (!imageSignature(bytes, type)) return fail("This file doesn’t match the selected image format.", 415);
     const key = `club-banners/${id}/${crypto.randomUUID()}.${extensions[type]}`;
-    await BUCKET.put(key, bytes.buffer, { httpMetadata: { contentType: type } });
+    await BUCKET.put(key, bytes.buffer, type);
     let saved;
     try {
       saved = await DB.prepare("UPDATE philsa_guest_clubs SET banner_key = ? WHERE id = ? AND created_by = ? AND banner_key IS ? RETURNING id")

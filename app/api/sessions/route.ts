@@ -1,4 +1,5 @@
-import { env } from "cloudflare:workers";
+import { getDatabase } from "@/db/runtime";
+import type { Database } from "@/db/runtime-types";
 import { googleMaps, levels, maxSessionCourts, type Level, type Session } from "@/lib/play";
 
 import { isAppJson, playerIdentity, uuidPattern } from "@/lib/guest";
@@ -18,7 +19,7 @@ type PlayRow = {
   avatar: PlayerAvatar | null; join_points: number | null;
 };
 
-async function listSessions(db: D1Database, key: string) {
+async function listSessions(db: Database, key: string) {
   const threshold = new Date(Date.now() - 6 * hour).toISOString();
   const recent = new Date(Date.now() - liveWindow).toISOString();
   const { results } = await db.prepare(`
@@ -121,9 +122,10 @@ function readSession(body: Record<string, unknown>) {
 
 export async function GET(request: Request) {
   const { key, headers } = playerIdentity(request);
-  if (!env.DB) return Response.json({ error: "The session database is unavailable." }, { status: 503, headers });
+  const db = getDatabase();
+  if (!db) return Response.json({ error: "The session database is unavailable." }, { status: 503, headers });
   try {
-    return Response.json({ sessions: await listSessions(env.DB, key) }, { headers });
+    return Response.json({ sessions: await listSessions(db, key) }, { headers });
   } catch (error) {
     console.error("Failed to load open play sessions", error);
     return Response.json({ error: "Sessions could not be loaded. Try again shortly." }, { status: 503, headers });
@@ -137,7 +139,7 @@ export async function POST(request: Request) {
 
   const { key, headers } = playerIdentity(request);
   const fail = (error: string, status = 400) => Response.json({ error }, { status, headers });
-  const db = env.DB;
+  const db = getDatabase();
   if (!db) return fail("The session database is unavailable.", 503);
 
   const body = await request.json().catch(() => null) as Record<string, unknown> | null;

@@ -1,3 +1,4 @@
+import type { Database } from "@/db/runtime-types";
 import type { HostedPlay, RosterPlayer } from "./hosted-play";
 import { matchCategory, skillLevels, type PlayerAvatar } from "./players";
 import type { LiveMatch } from "./live-matches";
@@ -37,7 +38,7 @@ export function displayMatch(row: MatchRow): LiveMatch {
   };
 }
 
-export async function registeredPlayers(db: D1Database, sessionId: string): Promise<RegisteredPlayer[]> {
+export async function registeredPlayers(db: Database, sessionId: string): Promise<RegisteredPlayer[]> {
   const { results } = await db.prepare(`
     SELECT r.player, r.name, r.checked_in_at, CASE WHEN linked.id IS NULL THEN g.id END AS profile_id, coalesce(linked.avatar, g.avatar) AS avatar,
       coalesce(linked.skill_level, p.skill_level, g.skill_level) AS skill_level,

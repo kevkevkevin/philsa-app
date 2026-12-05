@@ -1,4 +1,4 @@
-import { env } from "cloudflare:workers";
+import { getDatabase } from "@/db/runtime";
 import { isAppJson, readGuestIdentity, uuidPattern } from "@/lib/guest";
 import { rosterIdPattern, type HostedCourt } from "@/lib/hosted-play";
 import { displayMatch, gameRoster, hostedPlay, registeredPlayers, type HostedRow, type MatchRow } from "@/lib/hosted-storage";
@@ -11,7 +11,7 @@ const selectPlay = `SELECT s.id, s.title, s.venue, s.starts_at, s.ended_at, s.co
   (SELECT count(*) FROM play_registrations r WHERE r.session_id = s.id) AS player_count FROM play_sessions s`;
 
 export async function GET(request: Request) {
-  const db = env.DB;
+  const db = getDatabase();
   if (!db) return fail("Hosted open play is unavailable.", 503);
   const owner = readGuestIdentity(request);
   const { searchParams } = new URL(request.url);
@@ -74,7 +74,7 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   if (!isAppJson(request)) return fail("Invalid request.", 403);
-  const db = env.DB;
+  const db = getDatabase();
   if (!db) return fail("Hosted open play is unavailable.", 503);
   const owner = readGuestIdentity(request);
   const body = await request.json().catch(() => null) as { sessionId?: string; playerId?: string; checkedIn?: boolean } | null;

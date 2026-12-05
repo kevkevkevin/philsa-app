@@ -15,8 +15,16 @@ export function playerIdentity(request: Request) {
   return { key, headers };
 }
 
-export function isAppJson(request: Request) {
+export function isAppOrigin(request: Request) {
   const origin = request.headers.get("Origin");
-  return (!origin || origin === new URL(request.url).origin) &&
+  if (!origin) return true;
+  const target = new URL(request.url);
+  const host = request.headers.get("Host");
+  if (host) target.host = host;
+  return origin === target.origin;
+}
+
+export function isAppJson(request: Request) {
+  return isAppOrigin(request) &&
     request.headers.get("Content-Type")?.startsWith("application/json");
 }

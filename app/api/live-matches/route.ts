@@ -1,4 +1,4 @@
-import { env } from "cloudflare:workers";
+import { getDatabase } from "@/db/runtime";
 import { isAppJson, readGuestIdentity, uuidPattern } from "@/lib/guest";
 import { courtIndexValid, liveWindow, matchStatus, type LiveMatch } from "@/lib/live-matches";
 import { rosterIdPattern } from "@/lib/hosted-play";
@@ -13,11 +13,12 @@ const headers = { "Cache-Control": "no-store" };
 const fail = (error: string, status: number) => Response.json({ error }, { status, headers });
 
 export async function GET(request: Request) {
-  if (!env.DB) return fail("Live scoring is unavailable.", 503);
+  const db = getDatabase();
+  if (!db) return fail("Live scoring is unavailable.", 503);
   const sessionId = new URL(request.url).searchParams.get("session");
   if (sessionId && !uuidPattern.test(sessionId)) return fail("Open play could not be found.", 404);
   try {
-    const { results } = await env.DB.prepare(`
+    const { results } = await db.prepare(`
       SELECT * FROM play_court_matches WHERE updated_at >= ? OR session_id = ?
       ORDER BY session_id = ? DESC, updated_at DESC LIMIT 600
     `).bind(new Date(Date.now() - liveWindow).toISOString(), sessionId ?? "", sessionId ?? "").all<MatchRow>();
@@ -30,7 +31,7 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   if (!isAppJson(request)) return fail("Invalid request.", 403);
-  const db = env.DB;
+  const db = getDatabase();
   if (!db) return fail("Live scoring is unavailable.", 503);
   const key = readGuestIdentity(request);
   if (!key) return fail("Only the open-play host can score this match.", 403);

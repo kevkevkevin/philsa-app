@@ -22,6 +22,10 @@ npm run dev
 
 Apply each D1 migration once, in order. Open the local URL printed by Vinext. On a phone, PHILSA can be added to the home screen from the supported browser’s install menu.
 
+## Deploy on Vercel
+
+Import the GitHub repository as a Next.js project. Connect a Turso SQLite database with `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` for Production, and a private Vercel Blob store for club banners. The production build applies pending SQL migrations automatically. Use a separate database for preview deployments and run `npm run db:migrate:vercel` against it before testing writes. An existing Cloudflare Sites deployment continues to use its own D1 and R2 storage.
+
 ## Data
 
 PHILSA uses D1 guest profiles by default. To configure optional Supabase profiles, club listings, and saved match history, run the [Supabase database migration](supabase/migrations/20261203000100_philsa_players_and_clubs.sql), enable anonymous sign-ins in Authentication → Sign In / Providers, and set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` in `.env.local`.

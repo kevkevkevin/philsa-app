@@ -1,4 +1,4 @@
-import { env } from "cloudflare:workers";
+import { getDatabase } from "@/db/runtime";
 import { isAppJson, readGuestIdentity, uuidPattern } from "@/lib/guest";
 import { clubBannerUrl } from "@/lib/club-banners";
 import { matchCategory, playerFields, skillLevels, type Club, type MatchResult, type Player, type PlayerFields } from "@/lib/players";
@@ -15,7 +15,7 @@ const foundingClub: Club = {
 const columns = "id, display_name, username, avatar, city, skill_level, club_id, match_category";
 
 export async function GET(request: Request) {
-  const db = env.DB;
+  const db = getDatabase();
   if (!db) return fail("Player profiles are unavailable.", 503);
   const key = readGuestIdentity(request);
   const { searchParams } = new URL(request.url);
@@ -65,7 +65,7 @@ function readResult(value: unknown): MatchResult {
 
 export async function POST(request: Request) {
   if (!isAppJson(request)) return fail("Invalid request.", 403);
-  const db = env.DB;
+  const db = getDatabase();
   if (!db) return fail("Player profiles are unavailable.", 503);
   const key = readGuestIdentity(request);
   if (!key) return fail("Reload PHILSA before saving your profile.", 401);
@@ -99,11 +99,12 @@ export async function POST(request: Request) {
       return Response.json({ player }, { headers });
     }
     if (action === "preferences") {
-      if (!skillLevels.some((level) => level.value === input.skill_level)) return fail("Choose your skill level.", 400);
+      const skill = skillLevels.find((level) => level.value === input.skill_level);
+      if (!skill) return fail("Choose your skill level.", 400);
       await db.prepare(`
         INSERT INTO philsa_match_preferences (player_key, skill_level, match_category) VALUES (?, ?, ?)
         ON CONFLICT(player_key) DO UPDATE SET skill_level = excluded.skill_level, match_category = excluded.match_category
-      `).bind(key, input.skill_level, matchCategory(input.match_category)).run();
+      `).bind(key, skill.value, matchCategory(input.match_category)).run();
       return Response.json({ saved: true }, { headers });
     }
     if (!await db.prepare("SELECT id FROM philsa_guest_profiles WHERE player_key = ?").bind(key).first()) return fail("Create a player profile first.", 403);

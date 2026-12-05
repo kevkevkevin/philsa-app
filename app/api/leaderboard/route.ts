@@ -1,4 +1,4 @@
-import { env } from "cloudflare:workers";
+import { getDatabase } from "@/db/runtime";
 import { readGuestIdentity } from "@/lib/guest";
 import { divisions, pointsPerGame, startingPoints, type Division, type RankedPlayer } from "@/lib/leaderboard";
 
@@ -28,7 +28,7 @@ function withPoints<T extends Totals>(player: T) {
 }
 
 export async function GET(request: Request) {
-  const db = env.DB;
+  const db = getDatabase();
   if (!db) return Response.json({ error: "The leaderboard is unavailable." }, { status: 503, headers });
 
   const { searchParams } = new URL(request.url);
