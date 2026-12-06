@@ -45,7 +45,7 @@ export async function registeredPlayers(db: Database, sessionId: string): Promis
     SELECT r.player, r.name, r.checked_in_at, CASE WHEN linked.id IS NULL THEN g.id END AS profile_id, coalesce(linked.avatar, g.avatar) AS avatar,
       coalesce(linked.skill_level, p.skill_level, g.skill_level) AS skill_level,
       CASE WHEN p.player_key IS NULL THEN g.match_category ELSE p.match_category END AS match_category,
-      coalesce(a.moderation_status, 'approved') = 'approved' AS eligible
+      coalesce(a.moderation_status, 'approved') <> 'banned' AS eligible
     FROM play_registrations r
     LEFT JOIN philsa_guest_profiles g ON g.player_key = r.player
     LEFT JOIN philsa_match_preferences p ON p.player_key = r.player

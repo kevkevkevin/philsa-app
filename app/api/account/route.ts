@@ -42,7 +42,7 @@ export async function POST(request: Request) {
     }
     if (!data.session) return fail("This account could not be signed in. Try logging in.", 409);
     const admin = !data.user.is_anonymous && data.user.app_metadata?.philsa_admin === true;
-    await beginAccountSession(db, request, data.user.id, data.user.email ?? email, admin, headers);
+    await beginAccountSession(db, request, data.user.id, data.user.email ?? email, headers);
     if (admin) setAdminToken(headers, request, data.session.access_token, Math.max(1, Math.min(data.session.expires_in, 3600)));
     else setAdminToken(headers, request);
     return Response.json({ signedIn: true }, { status: signup ? 201 : 200, headers });

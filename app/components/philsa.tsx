@@ -17,7 +17,7 @@ import { Leaderboard, RankingCard } from "./leaderboard";
 import { Pickleball, PlayerPortrait } from "./player-art";
 import { usePlayerData } from "@/hooks/use-player-data";
 import { AccountForm, type AccountMode } from "./account";
-import type { Club, PlayerFields } from "@/lib/players";
+import type { Club, ClubRegistration, PlayerFields } from "@/lib/players";
 import type { HostedCourt, HostedPlay as PlaySummary, RosterPlayer } from "@/lib/hosted-play";
 import type { DoublesSetup } from "@/lib/side-out";
 import { playerStatusMessage } from "@/lib/moderation";
@@ -149,9 +149,19 @@ export function Philsa({ today }: { today: string }) {
   const firstRequest = useRef<Promise<Session[] | null> | null>(null);
   const lastRequest = useRef(0);
   const checkedOnboarding = useRef(false);
-  const { player, clubs, loading: playerLoading, canCreateProfile, profileError, authEnabled, signedIn, status } = playerData;
+  const { player, clubs, loading: playerLoading, canCreateProfile, profileError, authEnabled, signedIn, status, reloadClubs } = playerData;
   const displayName = player?.display_name ?? (authEnabled ? "" : name);
   const restriction = playerStatusMessage(status);
+  const viewingMembership = view === "profile" || view === "clubs" || overlay?.type === "club-profile";
+
+  useEffect(() => {
+    if (!viewingMembership) return;
+    const update = () => { if (!document.hidden) void reloadClubs(); };
+    update();
+    const timer = window.setInterval(update, 20000);
+    document.addEventListener("visibilitychange", update);
+    return () => { window.clearInterval(timer); document.removeEventListener("visibilitychange", update); };
+  }, [viewingMembership, reloadClubs]);
 
   const refreshCourts = useCallback(async () => {
     setCourtsLoading(true);
@@ -367,6 +377,7 @@ export function Philsa({ today }: { today: string }) {
     else if (intent.returnSessionId) openSession(intent.returnSessionId);
     else if (intent.hostAfter) setOverlay({ type: "host", venue: intent.hostAfter.venue });
     else if (intent.registerNext) setOverlay({ type: "register-club" });
+    else if (intent.club) openClub(intent.club);
     else go("profile");
     setNotice(mode === "signup" ? "Your account is ready." : "You’re logged in.");
   }
@@ -390,7 +401,9 @@ export function Philsa({ today }: { today: string }) {
     if (firstRequest.current) await firstRequest.current;
     const saved = await playerData.savePlayer(fields);
     saveName(saved.display_name);
-    setNotice(player ? "Profile updated." : `Welcome to PHILSA, ${saved.display_name}!`);
+    if (saved.club_request_status === "pending" && saved.requested_club_id === fields.club_id) {
+      setNotice("Club join request sent. Check My Profile for its status.");
+    } else setNotice(player ? "Profile updated." : `Welcome to PHILSA, ${saved.display_name}!`);
     if (overlay?.type === "onboarding" && overlay.registerNext) setOverlay({ type: "register-club" });
     else if (overlay?.type === "onboarding" && overlay.returnSessionId) openSession(overlay.returnSessionId);
     else if (overlay?.type === "onboarding" && overlay.hostAfter) setOverlay({ type: "host", venue: overlay.hostAfter.venue });
@@ -401,11 +414,11 @@ export function Philsa({ today }: { today: string }) {
   async function chooseClub(club: Club) {
     if (status === "banned") throw new Error(restriction);
     if (!player) { startOnboarding({ club }); return; }
-    await playerData.savePlayer({ ...player, club_id: club.id });
-    setNotice(`${club.name} is now your club.`);
+    const saved = await playerData.savePlayer({ ...player, club_id: club.id });
+    setNotice(saved.club_id === club.id ? `${club.name} is now your club.` : `Join request sent to ${club.name}.`);
   }
 
-  async function registerClub(input: Omit<Club, "id">) {
+  async function registerClub(input: ClubRegistration) {
     const club = await playerData.registerClub(input);
     setOverlay({ type: "club-profile", id: club.id });
     setNotice("Club submitted for approval.");
@@ -583,6 +596,7 @@ export function Philsa({ today }: { today: string }) {
             open={openClub} />}
           {view === "leaderboard" && <Leaderboard key={player?.id ?? "guest"} player={player} scoreRevision={scoreRevision} />}
           {view === "profile" && <PlayerProfile player={player} club={clubs.find((club) => club.id === player?.club_id)} sessions={sessions}
+            requestedClub={clubs.find((club) => club.id === player?.requested_club_id)} cancelClubRequest={playerData.cancelClubRequest}
             restriction={restriction} canEdit={status !== "banned"} admin={playerData.admin ? () => go("admin") : undefined}
             loading={playerLoading} error={profileError} canCreateProfile={canCreateProfile} edit={() => setOverlay({ type: "edit-profile" })}
             start={() => canCreateProfile ? startOnboarding() : setOverlay({ type: "guest-name" })}
@@ -649,7 +663,8 @@ export function Philsa({ today }: { today: string }) {
         <ClubForm city={player.city} save={registerClub} />
       </Dialog>}
       {activeClub && <Dialog key={activeClub.id} title={activeClub.name} description={`${activeClub.city}, Saudi Arabia`} onClose={close}>
-        <ClubProfile club={activeClub} upload={async (file) => { await playerData.uploadBanner(activeClub.id, file); }} />
+        <ClubProfile club={activeClub} player={player} restricted={!!restriction} join={() => chooseClub(activeClub)} changed={() => void reloadClubs()}
+          upload={async (file) => { await playerData.uploadBanner(activeClub.id, file); }} />
       </Dialog>}
       {overlay?.type === "install" && <Dialog key="install" title="Install PHILSA" onClose={close}>
         <div className="dialog-stack">{installed ? <p>PHILSA is already on your home screen.</p>

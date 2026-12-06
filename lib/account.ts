@@ -36,7 +36,7 @@ export function setAdminToken(headers: Headers, request: Request, token = "", tt
 export async function accountPlayer(db: Database, request: Request) {
   const token = readSessionToken(request);
   if (!token) return null;
-  return db.prepare(`SELECT a.player_key, a.auth_subject, a.moderation_status FROM philsa_account_sessions s
+  return db.prepare(`SELECT a.player_key, a.auth_subject, CASE WHEN a.moderation_status = 'banned' THEN 'banned' ELSE 'approved' END AS moderation_status FROM philsa_account_sessions s
     JOIN philsa_accounts a ON a.player_key = s.player_key WHERE s.token_hash = ? AND s.expires_at > ?`)
     .bind(await hash(token), new Date().toISOString()).first<{ player_key: string; auth_subject: string; moderation_status: PlayerStatus }>();
 }
@@ -56,7 +56,7 @@ export async function sessionPlayer(db: Database, request: Request, createGuest 
   return { ...(createGuest ? playerIdentity(request) : { key, headers }), ...guestState };
 }
 
-export async function beginAccountSession(db: Database, request: Request, subject: string, email: string, admin: boolean, headers: Headers) {
+export async function beginAccountSession(db: Database, request: Request, subject: string, email: string, headers: Headers) {
   const now = new Date();
   const created = now.toISOString();
   const expires = new Date(now.getTime() + sessionSeconds * 1000).toISOString();
@@ -68,12 +68,10 @@ export async function beginAccountSession(db: Database, request: Request, subjec
     db.prepare(`
       INSERT INTO philsa_accounts (auth_subject, player_key, created_at, email, moderation_status)
       VALUES (?, CASE WHEN ? IS NOT NULL AND NOT EXISTS (SELECT 1 FROM philsa_accounts WHERE player_key = ?)
-        THEN ? ELSE ? END, ?, ?, CASE WHEN ? = 1 OR (? IS NOT NULL AND
-        EXISTS (SELECT 1 FROM philsa_guest_profiles WHERE player_key = ?) AND
-        NOT EXISTS (SELECT 1 FROM philsa_accounts WHERE player_key = ?)) THEN 'approved' ELSE 'pending' END)
+        THEN ? ELSE ? END, ?, ?, 'approved')
       ON CONFLICT(auth_subject) DO UPDATE SET email = excluded.email,
-        moderation_status = CASE WHEN ? = 1 AND philsa_accounts.moderation_status = 'pending' THEN 'approved' ELSE philsa_accounts.moderation_status END
-    `).bind(subject, guest, guest, guest, crypto.randomUUID(), created, email, Number(admin), guest, guest, guest, Number(admin)),
+        moderation_status = CASE WHEN philsa_accounts.moderation_status = 'pending' THEN 'approved' ELSE philsa_accounts.moderation_status END
+    `).bind(subject, guest, guest, guest, crypto.randomUUID(), created, email),
     db.prepare(`INSERT INTO philsa_account_sessions (token_hash, player_key, expires_at)
       SELECT ?, player_key, ? FROM philsa_accounts WHERE auth_subject = ?`).bind(tokenHash, expires, subject),
     db.prepare("DELETE FROM philsa_account_sessions WHERE expires_at <= ? OR token_hash = ?").bind(created, previousHash),

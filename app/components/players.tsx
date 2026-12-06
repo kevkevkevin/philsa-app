@@ -6,10 +6,11 @@ import { loadMatchHistory } from "@/hooks/use-player-data";
 import { displayDate, jeddahTime, sessionCourtLabel, type Session } from "@/lib/play";
 import { bannerMimeTypes, bannerUploadLimit } from "@/lib/club-banners";
 import { foundingClub } from "@/lib/clubs";
-import { avatars, matchCategory, matchCategoryLabels, nameLockDays, saudiCities, skillLevels, type Club, type MatchCategory, type MatchResult, type Player, type PlayerAvatar, type PlayerFields, type PlayerSkill } from "@/lib/players";
+import { avatars, matchCategory, matchCategoryLabels, nameLockDays, saudiCities, skillLevels, type Club, type ClubRegistration, type ClubRequestStatus, type MatchCategory, type MatchResult, type Player, type PlayerAvatar, type PlayerFields, type PlayerSkill } from "@/lib/players";
 import { RankingCard } from "./leaderboard";
 import { PlayerPortrait } from "./player-art";
 import { ClubPeople } from "./club-people";
+import { ClubMembership, JoinPolicyOptions } from "./club-membership";
 
 type ProfileDraft = Omit<PlayerFields, "username">;
 type SavePlayer = (values: ProfileDraft & { username?: string }) => Promise<void>;
@@ -45,16 +46,22 @@ function AvatarPicker({ avatar, onChange }: { avatar: PlayerAvatar; onChange: (a
   );
 }
 
-function ClubSelect({ clubs, value, onChange }: { clubs: Club[]; value: string | null; onChange: (id: string | null) => void }) {
-  return (
+function ClubSelect({ clubs, value, active, onChange }: { clubs: Club[]; value: string | null; active?: string | null; onChange: (id: string | null) => void }) {
+  const selected = clubs.find((club) => club.id === value);
+  return <>
     <label>Your club <small>Optional</small>
-      <select value={value || ""} onChange={(event) => onChange(event.target.value || null)}>
+      <select value={value || ""} onChange={(event) => onChange(event.target.value || null)}
+        aria-describedby={selected?.joinPolicy === "approval" && value !== active ? "club-join-policy-note" : undefined}>
         <option value="">No club yet</option>
         {value && !clubs.some((club) => club.id === value) && <option value={value}>Club unavailable</option>}
-        {clubs.filter((club) => !club.status || club.status === "approved" || club.id === value).map((club) => <option key={club.id} value={club.id}>{club.name} · {club.city}</option>)}
+        {clubs.filter((club) => !club.status || club.status === "approved" || club.id === value).map((club) => <option key={club.id} value={club.id}>
+          {club.name} · {club.city}{club.joinPolicy === "approval" && club.id !== active ? " · Approval required" : ""}
+        </option>)}
       </select>
     </label>
-  );
+    {selected?.joinPolicy === "approval" && value !== active && <p className="sample-note" id="club-join-policy-note">
+      Saving sends a join request to the club’s chairman or creator.</p>}
+  </>;
 }
 
 export function Onboarding({ name, clubs, initialClub, signedIn, save, skip }: { name: string; clubs: Club[]; initialClub?: string; signedIn: boolean; save: SavePlayer; skip: () => void }) {
@@ -173,7 +180,7 @@ export function ProfileEditor({ player, clubs, save }: { player: Player; clubs: 
       <label>Skill level<select value={details.skill_level} onChange={(event) => change("skill_level", Number(event.target.value) as PlayerSkill)}>
         {skillLevels.map((level) => <option key={level.value} value={level.value}>{level.value}.0 {level.name}</option>)}
       </select></label>
-      <ClubSelect clubs={clubs} value={details.club_id} onChange={(value) => change("club_id", value)} />
+      <ClubSelect clubs={clubs} value={details.club_id} active={player.club_id} onChange={(value) => change("club_id", value)} />
       <MatchCategorySelect value={details.match_category} choose={(value) => change("match_category", value)} />
       {error && <p className="form-error" role="alert">{error}</p>}
       <button className="button button-primary wide" disabled={pending}><Check size={18} /> {pending ? "Saving…" : "Save changes"}</button>
@@ -181,7 +188,7 @@ export function ProfileEditor({ player, clubs, save }: { player: Player; clubs: 
   );
 }
 
-export function ClubForm({ city: initialCity, save }: { city: string; save: (club: Omit<Club, "id">) => Promise<void> }) {
+export function ClubForm({ city: initialCity, save }: { city: string; save: (club: ClubRegistration) => Promise<void> }) {
   const [city, setCity] = useState(initialCity);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
@@ -192,7 +199,8 @@ export function ClubForm({ city: initialCity, save }: { city: string; save: (clu
     setPending(true);
     setError("");
     try {
-      await save({ name: String(data.get("name")), city, description: String(data.get("description")), website: String(data.get("website")) || null });
+      await save({ name: String(data.get("name")), city, description: String(data.get("description")), website: String(data.get("website")) || null,
+        joinPolicy: data.get("joinPolicy") === "approval" ? "approval" : "open" });
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Your club couldn’t be registered.");
     } finally {
@@ -206,6 +214,7 @@ export function ClubForm({ city: initialCity, save }: { city: string; save: (clu
       <SaudiCity label="Club city in Saudi Arabia" city={city} onChange={setCity} />
       <label>About the club <small>Optional</small><textarea name="description" rows={3} placeholder="What should players know about your club?" maxLength={420} /></label>
       <label>Website or social link <small>Optional</small><input name="website" type="url" placeholder="https://…" maxLength={500} /></label>
+      <label>How players join<select name="joinPolicy"><JoinPolicyOptions /></select></label>
       {error && <p className="form-error" role="alert">{error}</p>}
       <button className="button button-primary wide" disabled={pending}><Plus size={17} /> {pending ? "Registering…" : "Register club"}</button>
     </form>
@@ -259,10 +268,33 @@ function ProfileHistory({ playerId }: { playerId: string }) {
   );
 }
 
-export function PlayerProfile({ player, club, sessions, loading, canCreateProfile, error, restriction, canEdit, admin, edit, start, openSession, openClub, browsePlay, browseClubs, retry, install, openLeaderboard, scoreRevision, logIn, signUp, logOut, signingOut }: {
+function MyClubRequest({ club, status, cancel }: { club?: Club; status: ClubRequestStatus; cancel?: () => Promise<void> }) {
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  async function clear() {
+    if (!cancel) return;
+    setSaving(true);
+    setError("");
+    try { await cancel(); }
+    catch (cause) { setError(cause instanceof Error ? cause.message : "The request couldn’t be cleared."); }
+    finally { setSaving(false); }
+  }
+
+  return <div className="club-request-status">
+    <strong>{club?.name ?? "Club join request"}</strong>
+    <span className={`admin-badge admin-${status === "pending" ? "pending" : "rejected"}`}>{status === "pending" ? "Awaiting club approval" : "Request declined"}</span>
+    {cancel && <button className="text-link" type="button" onClick={() => void clear()} disabled={saving}>
+      {saving ? "Saving…" : status === "pending" ? "Cancel request" : "Dismiss request"}
+    </button>}
+    {error && <p className="form-error" role="alert">{error}</p>}
+  </div>;
+}
+
+export function PlayerProfile({ player, club, requestedClub, cancelClubRequest, sessions, loading, canCreateProfile, error, restriction, canEdit, admin, edit, start, openSession, openClub, browsePlay, browseClubs, retry, install, openLeaderboard, scoreRevision, logIn, signUp, logOut, signingOut }: {
   player: Player | null; club?: Club; sessions: Session[]; loading: boolean; canCreateProfile: boolean; error: string; edit: () => void; start: () => void;
   openSession: (id: string) => void; browsePlay: () => void; browseClubs: () => void; retry: () => void; install: () => void; openLeaderboard: () => void;
   openClub: (club: Club) => void;
+  requestedClub?: Club; cancelClubRequest: (clubId: string) => Promise<void>;
   restriction: string; canEdit: boolean; admin?: () => void;
   scoreRevision: number;
   logIn?: () => void; signUp?: () => void; logOut?: () => void; signingOut: boolean;
@@ -287,6 +319,7 @@ export function PlayerProfile({ player, club, sessions, loading, canCreateProfil
   );
 
   const skill = skillLevels.find((level) => level.value === player.skill_level);
+  const requestedClubId = player.requested_club_id;
   const upcoming = sessions.filter((session) => !session.sample && !session.endedAt && (session.joined || session.owned) && Date.parse(session.startsAt) > Date.now());
 
   return (
@@ -318,7 +351,9 @@ export function PlayerProfile({ player, club, sessions, loading, canCreateProfil
           <h2><UsersRound size={19} /> My club</h2>
           {club ? <div className="profile-club"><span className="mini-icon"><UsersRound size={19} /></span><div>
             <button className="text-link" type="button" onClick={() => openClub(club)}>{club.name}<ChevronRight size={15} /></button><p>{club.city}, Saudi Arabia</p></div></div>
-            : <p className="profile-empty">Choose a club from the directory when you’re ready.</p>}
+            : !player.requested_club_id && <p className="profile-empty">Choose a club from the directory when you’re ready.</p>}
+          {requestedClubId && player.club_request_status && <MyClubRequest key={requestedClubId} club={requestedClub}
+            status={player.club_request_status} cancel={canEdit ? () => cancelClubRequest(requestedClubId) : undefined} />}
           <button className="text-link" type="button" onClick={browseClubs}>Browse clubs</button>
         </section>
         <ProfileHistory key={player.id} playerId={player.id} />
@@ -330,6 +365,18 @@ export function PlayerProfile({ player, club, sessions, loading, canCreateProfil
       </div>
     </section>
   );
+}
+
+function ClubJoinAction({ club, player, restricted, pending, disabled, join }: {
+  club: Club; player: Player | null; restricted: boolean; pending: boolean; disabled: boolean; join: () => void;
+}) {
+  if (player?.club_id === club.id) return <span className="club-member"><Check size={16} /> My club</span>;
+  if (restricted || (club.status && club.status !== "approved")) return null;
+  if (player?.requested_club_id === club.id && player.club_request_status === "pending" && club.joinPolicy === "approval") {
+    return <span className="admin-badge admin-pending">Request sent</span>;
+  }
+  return <button className="button button-soft" type="button" disabled={disabled} onClick={join}>
+    {pending ? "Saving…" : club.joinPolicy === "approval" ? "Request to join" : "Join club"}</button>;
 }
 
 export function ClubDirectory({ clubs, player, restriction, error, retry, register, select, open }: {
@@ -370,9 +417,9 @@ export function ClubDirectory({ clubs, player, restriction, error, retry, regist
           </button></h2><p className="club-location"><MapPin size={15} /> {club.city}, Saudi Arabia</p>
           {club.description && <p>{club.description}</p>}
           {club.status && club.status !== "approved" && <span className={`admin-badge admin-${club.status}`}>{club.status === "pending" ? "Pending approval" : "Registration rejected"}</span>}
+          {!!club.membershipRequests && <span className="admin-badge admin-pending">{club.membershipRequests} join {club.membershipRequests === 1 ? "request" : "requests"}</span>}
           <div className="button-row">
-            {player?.club_id === club.id ? <span className="club-member"><Check size={16} /> My club</span>
-              : (!club.status || club.status === "approved") && <button className="button button-soft" type="button" disabled={!!saving} onClick={() => void choose(club)}>{saving === club.id ? "Saving…" : "Set as my club"}</button>}
+            <ClubJoinAction club={club} player={player} restricted={!!restriction} pending={saving === club.id} disabled={!!saving} join={() => void choose(club)} />
             {club.website && <a className="button button-secondary" href={club.website} target="_blank" rel="noopener noreferrer"><ExternalLink size={15} /> Club link</a>}
           </div>
         </article>)}
@@ -382,11 +429,26 @@ export function ClubDirectory({ clubs, player, restriction, error, retry, regist
   );
 }
 
-export function ClubProfile({ club, upload }: { club: Club; upload: (file: File) => Promise<void> }) {
+export function ClubProfile({ club, player, restricted, join, upload, changed }: {
+  club: Club; player: Player | null; restricted: boolean; join: () => Promise<void>; upload: (file: File) => Promise<void>; changed: () => void;
+}) {
   const [file, setFile] = useState<File | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [status, setStatus] = useState("");
+  const [joining, setJoining] = useState(false);
+  const [joinError, setJoinError] = useState("");
+  const [rosterRevision, setRosterRevision] = useState(0);
+
+  function refreshRoster() { setRosterRevision((value) => value + 1); changed(); }
+
+  async function choose() {
+    setJoining(true);
+    setJoinError("");
+    try { await join(); refreshRoster(); }
+    catch (cause) { setJoinError(cause instanceof Error ? cause.message : "Couldn’t join this club."); }
+    finally { setJoining(false); }
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -412,6 +474,11 @@ export function ClubProfile({ club, upload }: { club: Club; upload: (file: File)
     {club.description && <p>{club.description}</p>}
     {club.status && club.status !== "approved" && <p className="sample-note">{club.status === "pending" ? "This club will appear in the directory after approval." : "This club registration was rejected."}</p>}
     {club.website && <a className="text-link" href={club.website} target="_blank" rel="noopener noreferrer"><ExternalLink size={16} /> Club website</a>}
+    {(!club.status || club.status === "approved") && <div className="club-join-action">
+      <p>{club.joinPolicy === "approval" ? "Chairman or creator approval required" : "Open membership"}</p>
+      <ClubJoinAction club={club} player={player} restricted={restricted} pending={joining} disabled={joining} join={() => void choose()} />
+      {joinError && <p className="form-error" role="alert">{joinError}</p>}
+    </div>}
     {club.owned && <details className="club-banner-tools">
       <summary>Manage banner</summary>
       <form className="dialog-stack" onSubmit={submit}>
@@ -430,6 +497,7 @@ export function ClubProfile({ club, upload }: { club: Club; upload: (file: File)
         {status && <p role="status">{status}</p>}
       </form>
     </details>}
-    <ClubPeople club={club} />
+    {club.managesMembership && <ClubMembership club={club} changed={refreshRoster} />}
+    <ClubPeople club={club} revision={rosterRevision} changed={changed} />
   </div>;
 }

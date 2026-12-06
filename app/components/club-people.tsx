@@ -13,7 +13,7 @@ function ClubPerson({ person }: { person: ClubMember }) {
   </div>;
 }
 
-export function ClubPeople({ club }: { club: Club }) {
+export function ClubPeople({ club, revision, changed }: { club: Club; revision: number; changed: () => void }) {
   const [roster, setRoster] = useState<ClubRoster>();
   const [loading, setLoading] = useState(true);
   const [failedOffset, setFailedOffset] = useState<number>();
@@ -42,7 +42,7 @@ export function ClubPeople({ club }: { club: Club }) {
     const controller = new AbortController();
     void load(0, controller.signal);
     return () => controller.abort();
-  }, [load]);
+  }, [load, revision]);
 
   async function appoint(id: string | null) {
     setSaving(true);
@@ -51,6 +51,7 @@ export function ClubPeople({ club }: { club: Club }) {
       await setClubChairman(club.id, id);
       setChanging(false);
       setFeedback({ text: "Chairman updated." });
+      changed();
       await load(0);
     } catch (cause) {
       setFeedback({ text: cause instanceof Error ? cause.message : "The chairman couldn’t be updated.", error: true });

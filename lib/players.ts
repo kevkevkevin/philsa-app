@@ -44,9 +44,16 @@ export type Club = {
   bannerUrl?: string;
   owned?: boolean;
   status?: ClubStatus;
+  joinPolicy: ClubJoinPolicy;
+  managesMembership?: boolean;
+  membershipRequests?: number;
 };
 
+export type ClubJoinPolicy = "open" | "approval";
+export type ClubRequestStatus = "pending" | "declined";
+export type ClubRegistration = Pick<Club, "name" | "city" | "description" | "website" | "joinPolicy">;
 export type ClubMember = Pick<Player, "id" | "display_name" | "username" | "avatar">;
+export type ClubJoinRequest = ClubMember & { requestedAt: string };
 export type ClubRoster = { chairman: ClubMember | null; members: ClubMember[]; memberCount: number; nextOffset: number | null };
 
 export type PlayerFields = {
@@ -60,7 +67,8 @@ export type PlayerFields = {
 };
 
 export const nameLockDays = 30;
-export type Player = PlayerFields & { id: string; names_locked_until?: string | null };
+export type Player = PlayerFields & { id: string; names_locked_until?: string | null;
+  requested_club_id?: string | null; club_request_status?: ClubRequestStatus | null };
 
 export type MatchResult = {
   id: string;

@@ -24,10 +24,10 @@ export async function GET(request: Request) {
     if (query.length > 254 || !Number.isSafeInteger(offset) || offset < 0) return fail("Invalid search page.", 400);
     if (section === "players") {
       const { results } = await db.prepare(`SELECT a.auth_subject AS id, a.email, p.display_name AS displayName, p.username,
-        a.moderation_status AS status, a.auth_subject = ? AS self
+        CASE WHEN a.moderation_status = 'banned' THEN 'banned' ELSE 'approved' END AS status, a.auth_subject = ? AS self
         FROM philsa_accounts a LEFT JOIN philsa_guest_profiles p ON p.player_key = a.player_key
         WHERE instr(lower(coalesce(a.email, '') || ' ' || coalesce(p.display_name, '') || ' ' || coalesce(p.username, '') || ' ' || a.auth_subject), ?) > 0
-        ORDER BY a.moderation_status <> 'pending', a.created_at DESC, a.auth_subject LIMIT ? OFFSET ?`)
+        ORDER BY a.created_at DESC, a.auth_subject LIMIT ? OFFSET ?`)
         .bind(admin, query, pageSize + 1, offset).all<AdminPlayer>();
       return Response.json({ players: results.slice(0, pageSize).map((p) => ({ ...p, self: Boolean(p.self) })), more: results.length > pageSize }, { headers });
     }

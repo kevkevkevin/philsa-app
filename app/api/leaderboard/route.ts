@@ -13,7 +13,7 @@ const scoreTotals = `
     coalesce((SELECT sum(j.join_points) FROM play_registrations j WHERE j.player = p.player_key AND j.linked_profile_id IS NULL), 0) AS openPlayPoints
   FROM philsa_guest_profiles p LEFT JOIN philsa_ranked_results r ON r.player_id = p.id
   LEFT JOIN philsa_accounts a ON a.player_key = p.player_key
-  WHERE coalesce(a.moderation_status, 'approved') = 'approved'
+  WHERE coalesce(a.moderation_status, 'approved') <> 'banned'
   GROUP BY p.id
   UNION ALL
   SELECT p.id, p.display_name AS name, p.avatar, p.skill_level AS skill, p.player_key, p.updated_at AS linked_at,
@@ -21,7 +21,7 @@ const scoreTotals = `
     coalesce((SELECT sum(j.join_points) FROM play_registrations j WHERE j.linked_profile_id = p.id), 0) AS openPlayPoints
   FROM philsa_linked_profiles p
   LEFT JOIN philsa_accounts a ON a.player_key = p.player_key
-  WHERE coalesce(a.moderation_status, 'approved') = 'approved'
+  WHERE coalesce(a.moderation_status, 'approved') <> 'banned'
 `;
 const scoreColumns = "id, name, avatar, skill, wins, losses, openPlayPoints";
 

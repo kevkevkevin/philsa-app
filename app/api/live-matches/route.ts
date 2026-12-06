@@ -137,7 +137,7 @@ export async function POST(request: Request) {
       AND (? = 0 OR 4 = (
         SELECT count(*) FROM play_registrations r LEFT JOIN philsa_accounts a ON a.player_key = r.player
         WHERE r.session_id = ? AND r.checked_in_at IS NOT NULL AND r.player IN (SELECT value FROM json_each(?))
-          AND coalesce(a.moderation_status, 'approved') = 'approved'
+          AND coalesce(a.moderation_status, 'approved') <> 'banned'
       ))
       AND (? = 0 OR NOT EXISTS (
         SELECT 1 FROM play_court_matches m, json_each(coalesce(m.roster_ids, '[]')) busy, json_each(coalesce(?, '[]')) selected

@@ -86,16 +86,20 @@ export const guestProfiles = sqliteTable("philsa_guest_profiles", {
   city: text().notNull(),
   skillLevel: integer("skill_level").notNull(),
   clubId: text("club_id"),
+  requestedClubId: text("requested_club_id"),
+  clubRequestStatus: text("club_request_status", { enum: ["pending", "declined"] }),
+  clubRequestedAt: text("club_requested_at"),
   matchCategory: text("match_category"),
   namesLockedUntil: text("names_locked_until"),
-}, (table) => [index("philsa_guest_profiles_club_idx").on(table.clubId)]);
+}, (table) => [index("philsa_guest_profiles_club_idx").on(table.clubId),
+  index("philsa_guest_profiles_club_requests_idx").on(table.requestedClubId, table.clubRequestStatus, table.clubRequestedAt)]);
 
 export const accounts = sqliteTable("philsa_accounts", {
   authSubject: text("auth_subject").primaryKey().notNull(),
   playerKey: text("player_key").notNull().unique(),
   createdAt: text("created_at").notNull(),
   email: text(),
-  moderationStatus: text("moderation_status", { enum: ["pending", "approved", "banned"] }).notNull().default("approved"),
+  moderationStatus: text("moderation_status", { enum: ["approved", "banned"] }).notNull().default("approved"),
 });
 
 export const accountSessions = sqliteTable("philsa_account_sessions", {
@@ -120,6 +124,7 @@ export const guestClubs = sqliteTable("philsa_guest_clubs", {
   description: text().notNull().default(""),
   website: text(),
   bannerKey: text("banner_key"),
+  joinPolicy: text("join_policy", { enum: ["open", "approval"] }).notNull().default("open"),
   moderationStatus: text("moderation_status", { enum: ["pending", "approved", "rejected"] }).notNull().default("approved"),
 });
 

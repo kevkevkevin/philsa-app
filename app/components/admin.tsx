@@ -123,8 +123,8 @@ function AdminPanel({ catalogChanged }: { catalogChanged: (catalog: "clubs" | "c
           <p>{[player.username && `@${player.username}`, player.displayName && player.email].filter(Boolean).join(" · ") || player.id}</p>
           <span className={`admin-badge admin-${player.status}`}>{player.status}</span></div>
         {player.self ? <span className="admin-badge">Your account</span> : <div className="button-row">
-          {player.status !== "approved" && <button type="button" className="button button-soft" disabled={pending} onClick={() =>
-            void mutate({ action: "moderate-player", id: player.id, status: "approved" }, player.status === "banned" ? "Player restored." : "Player approved.")}>{player.status === "banned" ? "Restore player" : "Approve"}</button>}
+          {player.status === "banned" && <button type="button" className="button button-soft" disabled={pending} onClick={() =>
+            void mutate({ action: "moderate-player", id: player.id, status: "approved" }, "Player restored.")}>Restore player</button>}
           {player.status !== "banned" && <button type="button" className="button button-danger" disabled={pending} onClick={() =>
             setConfirm({ title: "Ban player", description: `${player.displayName ?? player.email ?? "This player"} will lose access to hosting, joining, and scoring. You can restore access here.`, confirm: "Ban player", data: { action: "moderate-player", id: player.id, status: "banned" } })}>Ban</button>}
         </div>}

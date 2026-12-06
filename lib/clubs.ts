@@ -6,4 +6,5 @@ export const foundingClub: Club = {
   city: "Jeddah",
   description: "A racquet club for the pickleball community in Jeddah.",
   website: null,
+  joinPolicy: "open",
 };

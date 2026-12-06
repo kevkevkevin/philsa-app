@@ -521,6 +521,14 @@ button.court-score-tile:hover, button.court-score-tile:active { background: #283
 .club-people-list li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 0; }
 .club-people-list li + li { border-top: 1px solid var(--line); }
 .club-people-list .button { min-height: 36px; padding: 6px 8px; font-size: .74rem; }
+.club-join-action { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.club-join-action > p { color: var(--muted); font-size: .82rem; }
+.club-policy-form { display: grid; width: 100%; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 8px; }
+.club-policy-form .button { padding-inline: 10px; }
+.club-membership-panel h4 { margin: 0; font-size: .86rem; }
+.club-membership-panel .club-people-list li { flex-wrap: wrap; }
+.club-request-status { display: grid; justify-items: start; gap: 4px; padding: 8px 9px; border-radius: 10px; background: #f7f9ff; }
+.club-request-status > strong { font-size: .85rem; }
 .admin-screen > .tabs { margin-bottom: 12px; }
 .admin-toolbar { margin-bottom: 10px; }
 .admin-search { display: flex; gap: 8px; align-items: end; max-width: 540px; }

@@ -85,6 +85,13 @@
       "when": 1796506783973,
       "tag": "0011_site_admin",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1796554213436,
+      "tag": "0012_club_join_approval",
+      "breakpoints": true
     }
   ]
 }

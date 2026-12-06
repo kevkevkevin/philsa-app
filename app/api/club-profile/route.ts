@@ -20,7 +20,7 @@ export async function GET(request: Request) {
   try {
     const { key } = await sessionPlayer(db, request);
     const members = `FROM philsa_guest_profiles p LEFT JOIN philsa_accounts a ON a.player_key = p.player_key
-      WHERE p.club_id = ? AND coalesce(a.moderation_status, 'approved') = 'approved'`;
+      WHERE p.club_id = ? AND coalesce(a.moderation_status, 'approved') <> 'banned'`;
     const [leadership, { results }, count] = await Promise.all([
       id === foundingClub.id ? null : db.prepare(`
         SELECT p.id, p.display_name, p.username, p.avatar FROM philsa_guest_clubs c
