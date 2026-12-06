@@ -148,10 +148,10 @@ export function HostForm({ today, name, profileName, venue, venues, save }: {
   );
 }
 
-export function SessionDetails({ session, player, profileLoading, needsAccount, restriction, venues, createProfile, matches, scoresLoading, canScore, update, openCourt, manage, openPlayer }: {
+export function SessionDetails({ session, player, profileLoading, needsAccount, restriction, venues, createProfile, matches, scoresLoading, canScore, update, openCourt, manage, manageBattles, openPlayer }: {
   session: Session; player: Player | null; profileLoading: boolean; needsAccount: boolean; createProfile: () => void;
   update: (action: SessionAction) => Promise<void>;
-  openCourt: (courtIndex: number, match?: LiveMatch) => void; matches: LiveMatch[]; manage: () => void;
+  openCourt: (courtIndex: number, match?: LiveMatch) => void; matches: LiveMatch[]; manage: () => void; manageBattles: () => void;
   scoresLoading: boolean; canScore: boolean;
   restriction: string; venues: Venue[];
   openPlayer: (id: string) => void;
@@ -202,6 +202,7 @@ export function SessionDetails({ session, player, profileLoading, needsAccount, 
           <div className="session-reward"><small>{session.myJoinPoints ? "Play reward earned" : "Finish a game to earn"}</small>
             <strong><Sparkles size={17} /> +{session.myJoinPoints || pointsPerOpenPlay} Battle Points</strong></div> : null}
       </div>
+      {session.owned && !session.endedAt && <button className="button button-battle wide" type="button" onClick={manageBattles}>Manage Points Battles</button>}
       <section className="session-court-board" aria-labelledby="session-courts-heading">
         <h3 id="session-courts-heading"><LayoutGrid size={17} /> Court board</h3>
         <CourtBoard courts={sessionCourts(session).map((name, index) => ({ name, match: matches.find((item) => item.sessionId === session.id && item.courtIndex === index) }))}

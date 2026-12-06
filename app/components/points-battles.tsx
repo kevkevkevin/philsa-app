@@ -65,9 +65,10 @@ function inviteLabel(invite: BattleInvite, accepted: number) {
   return invite.status === "expired" ? "Expired · points released" : "Cancelled · points returned";
 }
 
-export function BattleInvitations({ invitations, balance, loaded, failed, refresh, respond, open }: {
+export function BattleInvitations({ invitations, balance, loaded, failed, refresh, respond, open, openCourt }: {
   invitations: BattleInvite[]; balance?: number; loaded: boolean; failed: boolean; refresh: () => void;
   respond: (input: BattleResponse) => Promise<void>; open: (sessionId: string) => void;
+  openCourt: (invite: BattleInvite) => void;
 }) {
   const [pending, setPending] = useState<string>();
   const [error, setError] = useState("");
@@ -104,7 +105,8 @@ export function BattleInvitations({ invitations, balance, loaded, failed, refres
               <button className="button button-secondary" type="button" disabled={!!pending} onClick={() => void change(invite.id, "decline")}>Decline</button>
             </> : <button className="button button-secondary" type="button" disabled={!!pending} onClick={() => void change(invite.id, "cancel")}>Withdraw</button>}
           </div>}
-          {(openInvite || invite.status === "live") && <button className="text-link" type="button" onClick={() => open(invite.sessionId)}>View Open Play</button>}
+          {invite.court ? <button className="button button-battle" type="button" onClick={() => openCourt(invite)}><Flame size={17} /> Go to {invite.court.name}</button>
+            : (openInvite || invite.status === "live") && <button className="text-link" type="button" onClick={() => open(invite.sessionId)}>View Open Play</button>}
         </li>;
       })}
     </ul>

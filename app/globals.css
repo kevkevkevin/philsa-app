@@ -689,10 +689,20 @@ button.court-score-tile:hover, button.court-score-tile:active { background: #283
 .battle-teams > div { display: grid; align-content: start; gap: 5px; padding: 7px; border-radius: 10px; background: #fff; font-size: .78rem; }
 .battle-teams > div > span { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; overflow-wrap: anywhere; }
 .battle-teams small { color: #19583f; font-weight: 800; }
+.button.button-battle { border: 1px solid #a50f32; background: #bb143a; color: #fff; }
+.button.button-battle:hover:not(:disabled) { background: #98102f; }
+.host-battles { display: grid; gap: 10px; margin-bottom: 16px; border-color: #efbcc9; background: #fff7f9; }
+.host-battles h2 { display: flex; align-items: center; gap: 7px; color: #8f1738; }
+.host-battle { padding: 12px; border: 1px solid #f0c1cc; border-radius: 14px; background: #fff0f4; }
+.host-battle-actions { display: flex; align-items: end; flex-wrap: wrap; gap: 8px; }
+.host-battle-actions label { flex: 1 1 115px; max-width: 260px; }
+.host-battle-actions .button { flex-shrink: 0; }
 
 @media (max-width: 400px) {
   .topbar-actions:has(.battle-bell) .city { display: none; }
   .court-board-card .battle-ribbon { padding-inline: 4px; font-size: .65rem; }
+  .host-battle-actions label { max-width: none; }
+  .host-battle-actions .button { width: 100%; }
 }
 .ranked-match-note { display: flex; justify-content: center; align-items: center; gap: 6px; padding: 8px; border-radius: 10px; background: #fff5d5; color: #734900; font-size: .82rem; font-weight: 800; }
 

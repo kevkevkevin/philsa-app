@@ -19,19 +19,28 @@ export const eligibleBattlePlayers = `SELECT p.id FROM philsa_guest_profiles p J
 
 export async function battleInbox(db: Database, playerId: string) {
   const { results } = await db.prepare(`WITH inbox AS (
-      SELECT b.*, coalesce(s.title, 'Open play') AS title FROM philsa_battle_players yours
+      SELECT b.*, coalesce(s.title, 'Open play') AS title, m.court_index AS courtIndex, s.venue,
+        coalesce(json_extract(s.courts_json, '$[' || m.court_index || ']'), s.court) AS courtName
+      FROM philsa_battle_players yours
       JOIN philsa_points_battles b ON b.id = yours.battle_id LEFT JOIN play_sessions s ON s.id = b.session_id
-      WHERE yours.player_id = ? ORDER BY (b.status = 'offered' AND b.expires_at > strftime('%Y-%m-%dT%H:%M:%fZ','now')) DESC, b.created_at DESC LIMIT 30
+      LEFT JOIN play_court_matches m ON m.session_id = b.session_id AND m.id = b.match_id
+        AND b.status = 'live' AND s.ended_at IS NULL AND m.completed = 0 AND m.ended = 0
+      WHERE yours.player_id = ?
+      ORDER BY m.court_index IS NOT NULL DESC, (b.status = 'offered' AND b.expires_at > strftime('%Y-%m-%dT%H:%M:%fZ','now')) DESC, b.created_at DESC LIMIT 30
     ) SELECT i.id, i.session_id AS sessionId, i.title, i.stake, i.created_by AS creatorId,
       CASE WHEN i.status = 'offered' AND i.expires_at <= strftime('%Y-%m-%dT%H:%M:%fZ','now') THEN 'expired' ELSE i.status END AS status,
-      i.winner, i.expires_at AS expiresAt, bp.player_id AS playerId, bp.accepted_at AS accepted,
+      i.winner, i.expires_at AS expiresAt, i.courtIndex, i.courtName, i.venue, bp.player_id AS playerId, bp.accepted_at AS accepted,
       p.display_name AS name, p.avatar FROM inbox i JOIN philsa_battle_players bp ON bp.battle_id = i.id
       JOIN philsa_guest_profiles p ON p.id = bp.player_id
-      ORDER BY (i.status = 'offered' AND i.expires_at > strftime('%Y-%m-%dT%H:%M:%fZ','now')) DESC, i.created_at DESC, i.id, bp.slot`)
-    .bind(playerId).all<Omit<BattleInvite, "players"> & { playerId: string; name: string; avatar: BattlePlayer["avatar"]; accepted: string | null }>();
+      ORDER BY i.courtIndex IS NOT NULL DESC, (i.status = 'offered' AND i.expires_at > strftime('%Y-%m-%dT%H:%M:%fZ','now')) DESC, i.created_at DESC, i.id, bp.slot`)
+    .bind(playerId).all<Omit<BattleInvite, "players" | "court"> & {
+      playerId: string; name: string; avatar: BattlePlayer["avatar"]; accepted: string | null;
+      courtIndex: number | null; courtName: string | null; venue: string | null;
+    }>();
   const inbox = new Map<string, BattleInvite>();
-  for (const { playerId: id, name, avatar, accepted, ...battle } of results) {
-    const entry = inbox.get(battle.id) ?? { ...battle, players: [] };
+  for (const { playerId: id, name, avatar, accepted, courtIndex, courtName, venue, ...battle } of results) {
+    const court = courtIndex !== null && courtName && venue ? { index: courtIndex, name: courtName, venue } : undefined;
+    const entry = inbox.get(battle.id) ?? { ...battle, court, players: [] };
     entry.players.push({ id, name, avatar, accepted: Boolean(accepted), isYou: id === playerId });
     inbox.set(entry.id, entry);
   }

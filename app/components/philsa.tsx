@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import {
   Bell, CalendarDays, Check, CircleDot, House, MapPin, Map, Search, Smartphone, UsersRound, UserRound, Play, Phone, List, Trophy,
 } from "lucide-react";
@@ -23,7 +23,7 @@ import type { DoublesSetup } from "@/lib/side-out";
 import { playerStatusMessage } from "@/lib/moderation";
 import { AdminDashboard } from "./admin";
 import { usePointsBattles } from "@/hooks/use-points-battles";
-import type { BattlePlayer } from "@/lib/points-battles";
+import type { BattleInvite, BattlePlayer } from "@/lib/points-battles";
 import { BattleInvitations, BattlePlayerProfile } from "./points-battles";
 
 const navigation = [
@@ -44,7 +44,7 @@ type Overlay = { type: "host"; venue?: Venue } | { type: "court"; venue: Venue }
   | { type: "battle-inbox" } | { type: "battle-player"; id: string; playerId: string };
 type InstallEvent = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> };
 type MatchSelection = { sessionId: string; courtIndex: number };
-type HostedSelection = { sessionId: string; courtIndex?: number };
+type HostedSelection = { sessionId: string; courtIndex?: number; focusBattles?: boolean };
 type CourtReturn = "hosted" | "session";
 
 const nameKey = "philsa.name.v1";
@@ -159,6 +159,8 @@ export function Philsa({ today }: { today: string }) {
   const battleViewer = signedIn && !restriction ? player?.id : undefined;
   const battles = usePointsBattles(battleViewer);
   const notifiedBattles = useRef<{ playerId?: string; ids: Set<string> }>({ ids: new Set() });
+  const openedBattles = useRef(new Set<string>());
+  const liveBattle = battles.current?.invitations.find((invite) => invite.court);
   const incomingIds = battles.incoming.map((invite) => invite.id).join(",");
   const scoreRevision = `${localScoreRevision}:${battles.current?.xp ?? ""}:${battles.current?.balance ?? ""}`;
   useEffect(() => {
@@ -224,7 +226,8 @@ export function Philsa({ today }: { today: string }) {
         const sessionId = params.get("hosted");
         const court = Number(params.get("court"));
         setView("open-play");
-        setHostedSelection(sessionId ? { sessionId, courtIndex: Number.isSafeInteger(court) && court > 0 ? court - 1 : undefined } : undefined);
+        setHostedSelection(sessionId ? { sessionId, courtIndex: Number.isSafeInteger(court) && court > 0 ? court - 1 : undefined,
+          focusBattles: params.get("points-battles") === "1" } : undefined);
         setFilter("hosted");
         setOverlay(null);
       } else {
@@ -333,6 +336,38 @@ export function Philsa({ today }: { today: string }) {
     go("match", matchHash(selected));
   }
 
+  function rememberBattle(id: string) {
+    if (!battleViewer) return false;
+    const key = `philsa.battle-court.${battleViewer}.${id}`;
+    if (openedBattles.current.has(key)) return false;
+    openedBattles.current.add(key);
+    try {
+      if (sessionStorage.getItem(key)) return false;
+      sessionStorage.setItem(key, "seen");
+    } catch { /* In-memory tracking covers restricted storage. */ }
+    return true;
+  }
+
+  function openBattleCourt(invite: BattleInvite, automatic = false) {
+    if (!invite.court) return;
+    const firstVisit = rememberBattle(invite.id);
+    if (automatic && (!firstVisit || (view === "match" && !practice && !overlay &&
+      matchSelection?.sessionId === invite.sessionId && matchSelection.courtIndex === invite.court.index))) return;
+    void refresh();
+    openCourtScore({ id: invite.sessionId, venue: invite.court.venue }, invite.court.index);
+    if (automatic) setNotice(`Your Points Battle is live on ${invite.court.name}.`);
+  }
+
+  const followBattle = useEffectEvent((invite: BattleInvite) => {
+    if (!document.hidden) openBattleCourt(invite, true);
+  });
+
+  useEffect(() => {
+    if (!liveBattle) return;
+    const open = window.setTimeout(() => followBattle(liveBattle), 0);
+    return () => window.clearTimeout(open);
+  }, [liveBattle]);
+
   function openSessionCourt(session: Session, courtIndex: number, match?: LiveMatch, backTo?: CourtReturn) {
     if (session.owned && !session.endedAt && !match) manageHosted(session.id, courtIndex);
     else openCourtScore(session, courtIndex, backTo);
@@ -343,16 +378,17 @@ export function Philsa({ today }: { today: string }) {
     go("open-play", "#hosted");
   }
 
-  function manageHosted(id: string, courtIndex?: number) {
+  function manageHosted(id: string, courtIndex?: number, focusBattles = false) {
     setFilter("hosted");
-    setHostedSelection({ sessionId: id, courtIndex });
-    go("open-play", `#hosted=${id}${courtIndex === undefined ? "" : `&court=${courtIndex + 1}`}`);
+    setHostedSelection({ sessionId: id, courtIndex, focusBattles });
+    go("open-play", `#hosted=${id}${courtIndex === undefined ? "" : `&court=${courtIndex + 1}`}${focusBattles ? "&points-battles=1" : ""}`);
   }
 
   async function startHostedMatch(play: PlaySummary, court: HostedCourt, lineup: RosterPlayer[], setup: Omit<DoublesSetup, "players">, battleId?: string) {
     await live.change(play.id, court.index, court.version, {
       action: "start", id: crypto.randomUUID(), rosterIds: lineup.map((player) => player.id), setup, battleId,
     });
+    if (battleId) rememberBattle(battleId);
     await refresh();
     openCourtScore(play, court.index, "hosted");
   }
@@ -591,7 +627,7 @@ export function Philsa({ today }: { today: string }) {
             </div>
           </>}
           {view === "open-play" && (hostedSelection ? <HostedPlayDashboard key={`${hostedSelection.sessionId}:${hostedSelection.courtIndex ?? "auto"}`}
-            id={hostedSelection.sessionId} initialCourt={hostedSelection.courtIndex} back={hostedList} start={startHostedMatch}
+            id={hostedSelection.sessionId} initialCourt={hostedSelection.courtIndex} focusBattles={hostedSelection.focusBattles} back={hostedList} start={startHostedMatch}
             score={(play, court) => void scoreHostedMatch(play, court)} end={endSession} /> : <section className="screen">
             <header className="screen-heading"><div><p className="section-kicker"><CalendarDays size={17} /> PLAY TOGETHER</p><h1>Open play</h1><p>Find a session, join the roster, or start one of your own.</p></div>
               <button className="button button-primary" type="button" onClick={() => requestHost()}><Pickleball size={22} /> Host open play</button></header>
@@ -648,6 +684,7 @@ export function Philsa({ today }: { today: string }) {
           createProfile={() => startOnboarding({ returnSessionId: activeSession.id })} matches={live.matches} scoresLoading={live.loading} update={(action) => update(activeSession, action)}
           canScore={!activeSession.endedAt && (activeSession.owned || live.scoringSessions.includes(activeSession.id))}
           openCourt={(index, match) => openSessionCourt(activeSession, index, match, "session")} manage={() => manageHosted(activeSession.id)}
+          manageBattles={() => manageHosted(activeSession.id, undefined, true)}
           openPlayer={(playerId) => setOverlay({ type: "battle-player", id: activeSession.id, playerId })} />
           : <div className="dialog-stack"><p>{loading ? "Loading session…" : loadError || "This session is no longer listed."}</p>
             {!loading && loadError && <button className="button button-secondary" type="button" onClick={() => void refresh()}>Try again</button>}</div>}
@@ -661,7 +698,7 @@ export function Philsa({ today }: { today: string }) {
       </Dialog>}
       {overlay?.type === "battle-inbox" && <Dialog key="battle-inbox" title="Points Battle invitations" onClose={close}>
         <BattleInvitations invitations={battles.current?.invitations ?? []} balance={battles.current?.balance} loaded={!!battles.current}
-          failed={battles.failed} refresh={() => void battles.refresh()} respond={battles.change} open={openSession} />
+          failed={battles.failed} refresh={() => void battles.refresh()} respond={battles.change} open={openSession} openCourt={openBattleCourt} />
       </Dialog>}
       {view === "match" && !practice && !overlay && matchSelection && matchSession && <Dialog key={`match:${matchSession.id}:${matchCourtIndex}`}
         title={sessionCourts(matchSession)[matchCourtIndex]} description={matchSession.venue} onClose={closeMatch} scorekeeper>
