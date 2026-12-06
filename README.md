@@ -23,6 +23,7 @@ node --import ./scripts/sites-env.mjs ./node_modules/wrangler/bin/wrangler.js d1
 node --import ./scripts/sites-env.mjs ./node_modules/wrangler/bin/wrangler.js d1 execute DB --local --config dist/server/wrangler.json --persist-to .wrangler/state --file drizzle/0011_site_admin.sql
 node --import ./scripts/sites-env.mjs ./node_modules/wrangler/bin/wrangler.js d1 execute DB --local --config dist/server/wrangler.json --persist-to .wrangler/state --file drizzle/0012_club_join_approval.sql
 node --import ./scripts/sites-env.mjs ./node_modules/wrangler/bin/wrangler.js d1 execute DB --local --config dist/server/wrangler.json --persist-to .wrangler/state --file drizzle/0013_xp_and_points_battles.sql
+node --import ./scripts/sites-env.mjs ./node_modules/wrangler/bin/wrangler.js d1 execute DB --local --config dist/server/wrangler.json --persist-to .wrangler/state --file drizzle/0014_admin_deletions.sql
 npm run dev
 ```
 
@@ -40,7 +41,7 @@ On first sign-in from a browser with an existing guest profile, the account keep
 
 Club profiles show their banner, chairman, and members. Clubs can allow immediate joins or require approval by the creator or chairman. Players can select a club during onboarding or from the directory and track or cancel a join request in My Profile. A pending request keeps any current membership active. Changing a club to open membership applies to new joins. Earlier requests stay available for review. Club owners can replace the banner and name a member as chairman. The club owner is the default chairman for player-registered clubs.
 
-PHILSA administrators use **My profile → Administration** after signing in again with an authorized Supabase account. Grant the account `philsa_admin: true` in Supabase Auth app metadata via a trusted administrative session. The app verifies that role with Supabase on each admin request. This role gives access to PHILSA’s admin dashboard. Player accounts activate when they sign up. Admins can ban and restore players, approve or reject club listings, and add, edit, remove, or restore public courts.
+PHILSA administrators use **My profile → Administration** after signing in again with an authorized Supabase account. Grant the account `philsa_admin: true` in Supabase Auth app metadata via a trusted administrative session. The app verifies that role with Supabase on each admin request. This role gives access to PHILSA’s admin dashboard. Player accounts activate when they sign up. Admins can ban, restore, or delete players, approve, reject, or delete registered club listings, and add, edit, remove, or restore public courts. Deleting a player removes their PHILSA profile, revokes PHILSA sessions, blocks their existing Supabase identity from signing in to PHILSA, and ends any Open Play they host. Shared results and club listings are retained. Deleting a club clears its memberships and pending join requests.
 
 Open-play sessions, court lists, rosters, live scores, and completed session games use the app database. The open-play host controls check-in, match lineups, and the shared score. Club banners use private object storage. The profile reads upcoming games from the shared roster. The practice scorekeeper stores its current match on the device. The court directory links to venue contacts and maps for availability and bookings. Session times use Asia/Riyadh.
 

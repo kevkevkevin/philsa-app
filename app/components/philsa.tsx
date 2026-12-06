@@ -667,7 +667,11 @@ export function Philsa({ today }: { today: string }) {
             logOut={signedIn ? () => void logOut() : undefined} signingOut={signingOut}
             install={() => setOverlay({ type: "install" })} openLeaderboard={() => go("leaderboard")} scoreRevision={scoreRevision} />}
           {view === "admin" && <AdminDashboard allowed={signedIn && playerData.admin} loading={playerLoading} profile={() => go("profile")}
-            catalogChanged={(catalog) => { if (catalog === "courts") void refreshCourts(); else void playerData.reloadClubs(); }} />}
+            catalogChanged={(catalog) => {
+              if (catalog === "courts") void refreshCourts();
+              else void reloadClubs();
+              if (catalog === "players") void refresh();
+            }} />}
         </main>
       </div>
       <nav className="bottom-nav" aria-label="Mobile navigation">

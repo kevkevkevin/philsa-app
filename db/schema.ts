@@ -101,6 +101,7 @@ export const accounts = sqliteTable("philsa_accounts", {
   createdAt: text("created_at").notNull(),
   email: text(),
   moderationStatus: text("moderation_status", { enum: ["approved", "banned"] }).notNull().default("approved"),
+  deletedAt: text("deleted_at"),
 });
 
 export const accountSessions = sqliteTable("philsa_account_sessions", {
@@ -117,7 +118,7 @@ export const playerMatchPreferences = sqliteTable("philsa_match_preferences", {
 
 export const guestClubs = sqliteTable("philsa_guest_clubs", {
   id: text().primaryKey().notNull(),
-  createdBy: text("created_by").notNull().references(() => guestProfiles.playerKey),
+  createdBy: text("created_by").references(() => guestProfiles.playerKey, { onDelete: "set null" }),
   chairmanId: text("chairman_id").references(() => guestProfiles.id, { onDelete: "set null" }),
   name: text().notNull(),
   city: text().notNull(),

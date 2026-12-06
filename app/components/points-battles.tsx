@@ -96,7 +96,7 @@ export function BattleInvitations({ invitations, balance, loaded, failed, refres
           <div className="battle-invite-heading"><strong>{invite.title}</strong><span>{inviteLabel(invite, accepted)}</span></div>
           {creator && <p>{creator.isYou ? "You sent this invitation." : `${creator.name} invited you.`}</p>}
           <div className="battle-teams">{[0, 1].map((team) => <div key={team}><strong>Team {team === 0 ? "A" : "B"}</strong>
-            {invite.players.slice(team * 2, team * 2 + 2).map((person) => <span key={person.id}>
+            {invite.players.filter((person) => person.team === team).map((person) => <span key={person.id}>
               <PlayerPortrait avatar={person.avatar} name={person.name} size={23} />{person.isYou ? "You" : person.name}{openInvite && person.accepted && <small>Accepted</small>}</span>)}</div>)}</div>
           <p>{invite.stake} each · {invite.stake * 4} in the pot · {invite.stake * 2} per winner</p>
           {openInvite && <div className="button-row">

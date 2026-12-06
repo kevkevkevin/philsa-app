@@ -24,17 +24,17 @@ export async function GET(request: Request) {
     const [leadership, { results }, count] = await Promise.all([
       id === foundingClub.id ? null : db.prepare(`
         SELECT p.id, p.display_name, p.username, p.avatar FROM philsa_guest_clubs c
-        JOIN philsa_guest_profiles owner ON owner.player_key = c.created_by
-        JOIN philsa_guest_profiles p ON p.id = coalesce(c.chairman_id, owner.id)
+        LEFT JOIN philsa_guest_profiles owner ON owner.player_key = c.created_by
+        LEFT JOIN philsa_guest_profiles p ON p.id = coalesce(c.chairman_id, owner.id)
         WHERE c.id = ? AND (c.moderation_status = 'approved' OR c.created_by = ?)
-      `).bind(id, key ?? "").first<ClubMember>(),
+      `).bind(id, key ?? "").first<ClubMember | { id: null }>(),
       db.prepare(`SELECT p.id, p.display_name, p.username, p.avatar ${members}
         ORDER BY p.display_name COLLATE NOCASE, p.id LIMIT ? OFFSET ?`).bind(id, pageSize, offset).all<ClubMember>(),
       db.prepare(`SELECT count(*) AS total ${members}`).bind(id).first<{ total: number }>(),
     ]);
     if (id !== foundingClub.id && !leadership) return fail("Club could not be found.", 404);
     const total = count?.total ?? 0;
-    return Response.json({ chairman: leadership, members: results, memberCount: total,
+    return Response.json({ chairman: leadership?.id ? leadership : null, members: results, memberCount: total,
       nextOffset: offset + results.length < total && results.length ? offset + results.length : null } satisfies ClubRoster, { headers });
   } catch (error) {
     console.error("Could not load the club roster", error);

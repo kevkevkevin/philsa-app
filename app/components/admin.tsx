@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { Check, MapPin, Pencil, Plus, ShieldCheck, UsersRound } from "lucide-react";
+import { Check, MapPin, Pencil, Plus, ShieldCheck, Trash2, UsersRound } from "lucide-react";
 import type { AdminClub, AdminCourt, AdminPlayer } from "@/lib/moderation";
 import { Dialog } from "./ui";
 
@@ -9,8 +9,14 @@ const sections = [["players", "Players"], ["clubs", "Clubs"], ["courts", "Courts
 type Section = (typeof sections)[number][0];
 type AdminResponse = { players?: AdminPlayer[]; clubs?: AdminClub[]; courts?: AdminCourt[]; more?: boolean };
 type Operation = { action: string; id?: string; status?: string; court?: object; archived?: boolean };
-type Confirmation = { title: string; description: string; confirm: string; data: Operation };
+type Confirmation = { title: string; description: string; confirm: string; data: Operation; feedback?: string };
 const pageSize = 24;
+
+function playerDeleteName(player: AdminPlayer) {
+  if (!player.displayName) return player.email ?? player.id;
+  const account = player.username ? `@${player.username}` : player.email ?? player.id;
+  return `${player.displayName} (${account})`;
+}
 
 async function adminRequest(path: string, body?: Operation, signal?: AbortSignal) {
   const response = await fetch(`/api/admin${path}`, body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }
@@ -49,7 +55,7 @@ function CourtFields({ court, pending, submit }: { court: AdminCourt | null; pen
   </form>;
 }
 
-function AdminPanel({ catalogChanged }: { catalogChanged: (catalog: "clubs" | "courts") => void }) {
+function AdminPanel({ catalogChanged }: { catalogChanged: (catalog: Section) => void }) {
   const [section, setSection] = useState<Section>("players");
   const [search, setSearch] = useState("");
   const [offset, setOffset] = useState(0);
@@ -86,8 +92,9 @@ function AdminPanel({ catalogChanged }: { catalogChanged: (catalog: "clubs" | "c
       setFeedback(status);
       setConfirm(undefined);
       setEdit(undefined);
-      if (section !== "players") catalogChanged(section);
-      await load();
+      if (section !== "players" || operation.action === "delete-player") catalogChanged(section);
+      if (operation.action.startsWith("delete-") && offset && !data?.more && data?.[section]?.length === 1) goToPage(offset - pageSize);
+      else await load();
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Couldn’t save that change."); }
     finally { setPending(false); }
   }
@@ -127,6 +134,9 @@ function AdminPanel({ catalogChanged }: { catalogChanged: (catalog: "clubs" | "c
             void mutate({ action: "moderate-player", id: player.id, status: "approved" }, "Player restored.")}>Restore player</button>}
           {player.status !== "banned" && <button type="button" className="button button-danger" disabled={pending} onClick={() =>
             setConfirm({ title: "Ban player", description: `${player.displayName ?? player.email ?? "This player"} will lose access to hosting, joining, and scoring. You can restore access here.`, confirm: "Ban player", data: { action: "moderate-player", id: player.id, status: "banned" } })}>Ban</button>}
+          <button type="button" className="button button-danger" disabled={pending} aria-label={`Delete player ${playerDeleteName(player)}`} onClick={() =>
+            setConfirm({ title: "Delete player", description: `Delete ${playerDeleteName(player)} from PHILSA? This permanently removes their profile, ends their hosted sessions, and signs them out. Shared match results and club listings are kept.`,
+              confirm: "Delete player", data: { action: "delete-player", id: player.id }, feedback: "Player deleted." })}><Trash2 size={16} /> Delete</button>
         </div>}
       </li>)}
       {data?.clubs?.map((club) => <li key={club.id} className="form-panel">
@@ -138,6 +148,9 @@ function AdminPanel({ catalogChanged }: { catalogChanged: (catalog: "clubs" | "c
             void mutate({ action: "moderate-club", id: club.id, status: "approved" }, "Club approved and listed.")}>Approve</button>}
           {club.status !== "rejected" && <button type="button" className="button button-danger" disabled={pending} onClick={() =>
             setConfirm({ title: "Reject club", description: `${club.name} will be hidden from the public club directory.`, confirm: "Reject club", data: { action: "moderate-club", id: club.id, status: "rejected" } })}>Reject</button>}
+          <button type="button" className="button button-danger" disabled={pending} aria-label={`Delete club ${club.name} in ${club.city}`} onClick={() =>
+            setConfirm({ title: "Delete club", description: `Permanently delete ${club.name} in ${club.city}? Its membership links and pending join requests will be cleared. Members keep their PHILSA profiles.`,
+              confirm: "Delete club", data: { action: "delete-club", id: club.id }, feedback: "Club deleted." })}><Trash2 size={16} /> Delete</button>
         </div>
       </li>)}
       {data?.courts?.map((court) => <li key={court.id} className="form-panel">
@@ -159,7 +172,10 @@ function AdminPanel({ catalogChanged }: { catalogChanged: (catalog: "clubs" | "c
     </div>}
     {confirm && <Dialog title={confirm.title} description={confirm.description} onClose={() => { if (!pending) { setConfirm(undefined); setError(""); } }}>
       {error && <p className="form-error" role="alert">{error}</p>}
-      <button type="button" className="button button-danger" disabled={pending} onClick={() => void mutate(confirm.data, "Change saved.")}>{pending ? "Saving…" : confirm.confirm}</button>
+      <div className="button-row">
+        <button type="button" className="button button-secondary" disabled={pending} onClick={() => { setConfirm(undefined); setError(""); }}>Cancel</button>
+        <button type="button" className="button button-danger" disabled={pending} onClick={() => void mutate(confirm.data, confirm.feedback ?? "Change saved.")}>{pending ? "Saving…" : confirm.confirm}</button>
+      </div>
     </Dialog>}
     {edit !== undefined && <Dialog title={edit ? "Edit court" : "Add court"} onClose={() => { if (!pending) { setEdit(undefined); setError(""); } }}>
       {error && <p className="form-error" role="alert">{error}</p>}
@@ -168,7 +184,7 @@ function AdminPanel({ catalogChanged }: { catalogChanged: (catalog: "clubs" | "c
   </>;
 }
 
-export function AdminDashboard({ allowed, loading, profile, catalogChanged }: { allowed: boolean; loading: boolean; profile: () => void; catalogChanged: (catalog: "clubs" | "courts") => void }) {
+export function AdminDashboard({ allowed, loading, profile, catalogChanged }: { allowed: boolean; loading: boolean; profile: () => void; catalogChanged: (catalog: Section) => void }) {
   return <section className="screen admin-screen">
     <header className="screen-heading"><div><p className="section-kicker"><ShieldCheck size={17} /> PHILSA</p><h1>Administration</h1></div></header>
     {loading ? <p role="status">Checking admin access…</p> : allowed ? <AdminPanel catalogChanged={catalogChanged} /> :
