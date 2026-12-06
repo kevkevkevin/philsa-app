@@ -296,7 +296,7 @@ export function PlayerProfile({ player, club, requestedClub, cancelClubRequest, 
   openClub: (club: Club) => void;
   requestedClub?: Club; cancelClubRequest: (clubId: string) => Promise<void>;
   restriction: string; canEdit: boolean; admin?: () => void;
-  scoreRevision: number;
+  scoreRevision: string;
   logIn?: () => void; signUp?: () => void; logOut?: () => void; signingOut: boolean;
 }) {
   if (!player) return (

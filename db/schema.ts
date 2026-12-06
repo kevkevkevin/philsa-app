@@ -64,6 +64,7 @@ export const courtMatches = sqliteTable("play_court_matches", {
   mutationId: text("mutation_id"),
   rankedProfiles: text("ranked_profiles"),
   playerAvatars: text("player_avatars"),
+  participantProfiles: text("participant_profiles"),
 }, (table) => [primaryKey({ columns: [table.sessionId, table.courtIndex] })]);
 
 export const sessionGames = sqliteTable("play_session_games", {
@@ -153,3 +154,40 @@ export const rankedResults = sqliteTable("philsa_ranked_results", {
   primaryKey({ columns: [table.sessionId, table.matchId, table.playerId] }),
   index("philsa_ranked_results_player_idx").on(table.playerId),
 ]);
+
+export const pointsBattles = sqliteTable("philsa_points_battles", {
+  id: text().primaryKey().notNull(),
+  sessionId: text("session_id").notNull(),
+  createdBy: text("created_by").notNull(),
+  stake: integer().notNull(),
+  status: text({ enum: ["offered", "live", "settled", "cancelled", "declined"] }).notNull(),
+  createdAt: text("created_at").notNull(),
+  expiresAt: text("expires_at").notNull(),
+  matchId: text("match_id"),
+  winner: integer(),
+}, (table) => [index("philsa_points_battles_session_idx").on(table.sessionId, table.status),
+  uniqueIndex("philsa_points_battles_match_idx").on(table.sessionId, table.matchId)]);
+
+export const battlePlayers = sqliteTable("philsa_battle_players", {
+  battleId: text("battle_id").notNull().references(() => pointsBattles.id, { onDelete: "cascade" }),
+  playerId: text("player_id").notNull().references(() => guestProfiles.id, { onDelete: "cascade" }),
+  slot: integer().notNull(),
+  acceptedAt: text("accepted_at"),
+}, (table) => [primaryKey({ columns: [table.battleId, table.playerId] }), index("philsa_battle_players_player_idx").on(table.playerId),
+  uniqueIndex("philsa_battle_players_slot_idx").on(table.battleId, table.slot)]);
+
+export const battleBalanceBaseline = sqliteTable("philsa_battle_balance_baseline", {
+  playerId: text("player_id").primaryKey().notNull().references(() => guestProfiles.id, { onDelete: "cascade" }),
+  balance: integer().notNull(),
+});
+
+export const openPlayRewards = sqliteTable("philsa_open_play_rewards", {
+  sessionId: text("session_id").notNull(),
+  playerId: text("player_id").notNull().references(() => guestProfiles.id, { onDelete: "cascade" }),
+}, (table) => [primaryKey({ columns: [table.sessionId, table.playerId] }), index("philsa_open_play_rewards_player_idx").on(table.playerId)]);
+
+export const completedGameXp = sqliteTable("philsa_completed_game_xp", {
+  sessionId: text("session_id").notNull(),
+  matchId: text("match_id").notNull(),
+  playerId: text("player_id").notNull().references(() => guestProfiles.id, { onDelete: "cascade" }),
+}, (table) => [primaryKey({ columns: [table.sessionId, table.matchId, table.playerId] }), index("philsa_completed_game_xp_player_idx").on(table.playerId)]);

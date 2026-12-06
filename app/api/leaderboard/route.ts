@@ -1,6 +1,8 @@
 import { sessionPlayer } from "@/lib/account";
 import { getDatabase } from "@/db/runtime";
-import { divisions, pointsPerGame, startingPoints, type Division, type RankedPlayer } from "@/lib/leaderboard";
+import { divisions, pointsPerGame, pointsPerOpenPlay, startingPoints, type Division, type PersonalRank, type RankedPlayer } from "@/lib/leaderboard";
+import { battleBalance } from "@/lib/battle-storage";
+import { xpPerGame } from "@/lib/points-battles";
 
 export const dynamic = "force-dynamic";
 const headers = { "Cache-Control": "no-store" };
@@ -10,7 +12,7 @@ const scoreTotals = `
     p.player_key, '' AS linked_at,
     count(CASE r.won WHEN 1 THEN 1 END) AS wins,
     count(CASE r.won WHEN 0 THEN 1 END) AS losses,
-    coalesce((SELECT sum(j.join_points) FROM play_registrations j WHERE j.player = p.player_key AND j.linked_profile_id IS NULL), 0) AS openPlayPoints
+    ${pointsPerOpenPlay} * (SELECT count(*) FROM philsa_open_play_rewards reward WHERE reward.player_id = p.id) AS openPlayPoints
   FROM philsa_guest_profiles p LEFT JOIN philsa_ranked_results r ON r.player_id = p.id
   LEFT JOIN philsa_accounts a ON a.player_key = p.player_key
   WHERE coalesce(a.moderation_status, 'approved') <> 'banned'
@@ -28,7 +30,7 @@ const scoreColumns = "id, name, avatar, skill, wins, losses, openPlayPoints";
 type Totals = Omit<RankedPlayer, "points">;
 
 function withPoints<T extends Totals>(player: T) {
-  return { ...player, points: startingPoints + player.openPlayPoints + (player.wins - player.losses) * pointsPerGame };
+  return { ...player, points: startingPoints + (player.wins - player.losses) * pointsPerGame };
 }
 
 export async function GET(request: Request) {
@@ -47,19 +49,21 @@ export async function GET(request: Request) {
     const { key } = await sessionPlayer(db, request);
     const me = key ? db.prepare(`
       WITH totals AS (${scoreTotals})
-      SELECT ${scoreColumns} FROM totals WHERE player_key = ? ORDER BY linked_at DESC LIMIT 1
+      SELECT ${scoreColumns}, ${battleBalance("totals.id")} AS battlePoints,
+        ${xpPerGame} * (SELECT count(*) FROM philsa_completed_game_xp xp WHERE xp.player_id = totals.id) AS xp
+      FROM totals WHERE player_key = ? ORDER BY linked_at <> '', linked_at DESC LIMIT 1
     `).bind(key)
-      .first<Totals>().then((player) => player ? withPoints(player) : null) : null;
+      .first<Omit<PersonalRank, "points">>().then((player) => player ? withPoints(player) : null) : null;
     if (searchParams.has("me")) return Response.json({ me: await me }, { headers });
 
     const { min, max } = divisions[division as Division];
     const [standings, currentPlayer] = await Promise.all([
       db.prepare(`
         WITH totals AS (${scoreTotals})
-        SELECT ${scoreColumns}, rank() OVER (ORDER BY openPlayPoints + (wins - losses) * ? DESC, wins DESC) AS rank
+        SELECT ${scoreColumns}, rank() OVER (ORDER BY (wins - losses) DESC, wins DESC) AS rank
         FROM totals WHERE skill BETWEEN ? AND ?
         ORDER BY rank, name COLLATE NOCASE, id LIMIT ? OFFSET ?
-      `).bind(pointsPerGame, min, max, pageSize + 1, offset).all<Totals & { rank: number }>(),
+      `).bind(min, max, pageSize + 1, offset).all<Totals & { rank: number }>(),
       me,
     ]);
     return Response.json({

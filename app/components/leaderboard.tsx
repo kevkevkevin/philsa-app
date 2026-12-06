@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Medal, Trophy } from "lucide-react";
-import { divisionFor, divisions, pointsPerGame, pointsPerOpenPlay, startingPoints, type Division, type LeaderboardPage, type RankedPlayer } from "@/lib/leaderboard";
+import { Flame, Medal, Sparkles, Trophy } from "lucide-react";
+import { divisionFor, divisions, pointsPerGame, pointsPerOpenPlay, startingPoints, type Division, type LeaderboardPage, type PersonalRank } from "@/lib/leaderboard";
+import { playerLevel, xpPerGame, xpPerLevel } from "@/lib/points-battles";
 import { skillLevels, type Player } from "@/lib/players";
 import { Pickleball, PlayerPortrait } from "./player-art";
 
@@ -18,16 +19,16 @@ function MatchRecord({ wins, losses }: { wins: number; losses: number }) {
 }
 
 export function RankingCard({ player, open, create, scoreRevision }: {
-  player: Player | null; open: () => void; create?: () => void; scoreRevision: number;
+  player: Player | null; open: () => void; create?: () => void; scoreRevision: string;
 }) {
   const id = player?.id;
-  const [score, setScore] = useState<RankedPlayer | null>();
+  const [score, setScore] = useState<PersonalRank | null>();
   const [error, setError] = useState(false);
   useEffect(() => {
     if (!id) return;
     const controller = new AbortController();
     setError(false);
-    void rankings<{ me: RankedPlayer | null }>("me", controller.signal)
+    void rankings<{ me: PersonalRank | null }>("me", controller.signal)
       .then(({ me }) => { if (!controller.signal.aborted) setScore(me?.id === id ? me : null); })
       .catch(() => { if (!controller.signal.aborted) setError(true); });
     return () => controller.abort();
@@ -39,13 +40,14 @@ export function RankingCard({ player, open, create, scoreRevision }: {
       <PlayerPortrait avatar={player?.avatar} size={68} />
     </div>
     <div className="ranking-card-copy">
-      <h2 id="your-points-heading">{player ? "Your score" : "Start your climb"}</h2>
+      <h2 id="your-points-heading">{player ? "Your progress" : "Start your climb"}</h2>
       {score ? <>
-        <p className="ranking-score"><strong>{score.points.toLocaleString("en")}</strong> points</p>
+        <p className="ranking-score"><strong>{score.battlePoints.toLocaleString("en")}</strong> Battle Points</p>
+        <div className="ranking-xp"><strong><Sparkles size={16} /> Level {playerLevel(score.xp)}</strong><span>{score.xp} XP</span>
+          <progress aria-label="XP toward next level" value={score.xp % xpPerLevel} max={xpPerLevel} /></div>
         <MatchRecord wins={score.wins} losses={score.losses} />
-        {score.openPlayPoints > 0 && <p className="rank-join-points">+{score.openPlayPoints} from open play</p>}
-      </> : player ? <p className="ranking-card-note" role="status">{error ? "Your score couldn’t be loaded." : score === null ? "Join open play to start earning points." : "Loading your score…"}</p>
-        : <p className="ranking-score"><strong>{startingPoints}</strong> starting points</p>}
+      </> : player ? <p className="ranking-card-note" role="status">{error ? "Your progress couldn’t be loaded." : score === null ? "Play a game to start earning XP." : "Loading your progress…"}</p>
+        : <p className="ranking-score"><strong>{startingPoints}</strong> starting Battle Points</p>}
     </div>
     <div className="ranking-card-actions">
       {!player && create && <button className="button button-yellow" type="button" onClick={create}>Create profile</button>}
@@ -57,7 +59,7 @@ export function RankingCard({ player, open, create, scoreRevision }: {
 const medals = ["🥇", "🥈", "🥉"];
 const divisionOptions = Object.keys(divisions) as Division[];
 
-export function Leaderboard({ player, scoreRevision }: { player: Player | null; scoreRevision: number }) {
+export function Leaderboard({ player, scoreRevision }: { player: Player | null; scoreRevision: string }) {
   const [division, setDivision] = useState(() => player ? divisionFor(player.skill_level) : "beginner" as Division);
   const [page, setPage] = useState(1);
   const [attempt, setAttempt] = useState(0);
@@ -82,9 +84,9 @@ export function Leaderboard({ player, scoreRevision }: { player: Player | null; 
   const myDivision = board?.me && divisionFor(board.me.skill);
   return <section className="screen leaderboard-screen">
     <header className="leaderboard-hero">
-      <div><h1>Leaderboard</h1><p>Every player starts at <strong>{startingPoints} points</strong>.</p></div>
+      <div><h1>Leaderboard</h1><p>Every player starts at <strong>{startingPoints} rating</strong>.</p></div>
       <div className="leaderboard-trophy" aria-hidden="true"><Trophy size={40} strokeWidth={2.4} /></div>
-      <div className="leaderboard-rules"><span>+{pointsPerOpenPlay} to join</span><span>+{pointsPerGame} per win</span><span>−{pointsPerGame} per loss</span></div>
+      <div className="leaderboard-rules"><span>+{pointsPerGame} rating per win</span><span>−{pointsPerGame} rating per loss</span><span>+{xpPerGame} XP per game</span></div>
     </header>
     <div className="leaderboard-tabs" role="group" aria-label="Skill division">
       {divisionOptions.map((value) => <button key={value} type="button" className="tab" aria-pressed={division === value}
@@ -92,9 +94,9 @@ export function Leaderboard({ player, scoreRevision }: { player: Player | null; 
     </div>
     {board?.me && <aside className="leaderboard-personal">
       <PlayerPortrait avatar={board.me.avatar} size={44} />
-      <div><strong>Your score</strong><MatchRecord wins={board.me.wins} losses={board.me.losses} />
-        {board.me.openPlayPoints > 0 && <p className="rank-join-points">+{board.me.openPlayPoints} from open play</p>}</div>
-      <strong className="leaderboard-personal-value">{board.me.points.toLocaleString("en")} <small>pts</small></strong>
+      <div><strong>Your rating</strong><MatchRecord wins={board.me.wins} losses={board.me.losses} />
+        <p className="rank-join-points"><Flame size={13} /> {board.me.battlePoints} Battle Points · {board.me.xp} XP</p></div>
+      <strong className="leaderboard-personal-value">{board.me.points.toLocaleString("en")} <small>rating</small></strong>
       {myDivision && myDivision !== division && <button className="text-link" type="button" onClick={() => select(myDivision)}>My division</button>}
     </aside>}
     <section className="form-panel leaderboard-panel" aria-label={`${divisions[division].label} standings`}>
@@ -110,7 +112,7 @@ export function Leaderboard({ player, scoreRevision }: { player: Player | null; 
                 <span className="leaderboard-position" aria-label={`Rank ${entry.rank}`}>{medal ?? entry.rank}</span>
                 <PlayerPortrait avatar={entry.avatar} size={44} />
                 <div className="leaderboard-player"><strong>{entry.name}{isMe && <small> You</small>}</strong><span>{skill.value}.0 {skill.name}</span></div>
-                <div className="leaderboard-points"><strong>{entry.points.toLocaleString("en")} <small>pts</small></strong><MatchRecord wins={entry.wins} losses={entry.losses} /></div>
+                <div className="leaderboard-points"><strong>{entry.points.toLocaleString("en")} <small>rating</small></strong><MatchRecord wins={entry.wins} losses={entry.losses} /></div>
               </li>;
             })}</ol>}
       {board && (page > 1 || board.hasMore) && <div className="leaderboard-pagination">
@@ -121,7 +123,7 @@ export function Leaderboard({ player, scoreRevision }: { player: Player | null; 
     </section>
     <details className="leaderboard-help">
       <summary>How rankings work</summary>
-      <p>Join an open play for +{pointsPerOpenPlay} once per session. Leaving a session or a host cancellation removes that bonus.</p>
+      <p>Registered guests earn {pointsPerOpenPlay} Battle Points after their first completed game at an Open Play. Hosted games give {xpPerGame} XP to each participant.</p>
       <p>Completed hosted matches with four checked-in profiles count when the host uses the roster to start the match. Practice and name-only games are casual.</p>
       <p>Novice players appear in Beginner, and Dink Wizards appear in Advanced. Your points follow you if you change levels.</p>
       <p>Portraits use <a href="https://www.dicebear.com/styles/adventurer/" target="_blank" rel="noreferrer">DiceBear Adventurer</a> by Lisa Wischofsky, licensed under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>.</p>

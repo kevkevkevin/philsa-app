@@ -1,5 +1,6 @@
 import type { MatchCategory, PlayerAvatar, PlayerSkill } from "./players";
 import type { LiveMatch } from "./live-matches";
+import type { ReadyBattle } from "./points-battles";
 
 export type HostedPlay = {
   id: string;
@@ -29,7 +30,7 @@ export type RosterPlayer = {
 
 export type HostedCourt = { index: number; name: string; version: number; status: "Ready" | "Live" | "Final" | "Ended"; match?: LiveMatch; score?: LiveMatch["state"]["score"] };
 
-export type HostedDashboard = { session: HostedPlay; roster: RosterPlayer[]; courts: HostedCourt[]; games: number; scorerId: string | null };
+export type HostedDashboard = { session: HostedPlay; roster: RosterPlayer[]; courts: HostedCourt[]; games: number; scorerId: string | null; battles: ReadyBattle[] };
 
 export const rosterIdPattern = /^[0-9a-f]{32}$/;
 

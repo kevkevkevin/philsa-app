@@ -1,4 +1,4 @@
-import type { PlayerAvatar } from "./players";
+import type { PlayerAvatar, PlayerSkill } from "./players";
 
 export const levels = ["All levels", "Beginner friendly", "Intermediate", "Advanced"] as const;
 export type Level = (typeof levels)[number];
@@ -20,7 +20,7 @@ export type Session = {
   notes: string;
   host: string;
   players: string[];
-  roster?: { name: string; avatar?: PlayerAvatar; host: boolean }[];
+  roster?: { name: string; avatar?: PlayerAvatar; host: boolean; profileId?: string; username?: string; skill?: PlayerSkill }[];
   myJoinPoints?: number;
   joined: boolean;
   owned: boolean;

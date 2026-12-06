@@ -5,6 +5,7 @@ import { Check, MapPin, PencilLine, Play, RotateCcw, Trophy, UsersRound } from "
 import { recordMatch } from "@/hooks/use-player-data";
 import { matchStatus, type LiveMatch, type LiveMatchAction } from "@/lib/live-matches";
 import { pointsPerGame } from "@/lib/leaderboard";
+import { xpPerGame } from "@/lib/points-battles";
 import { matchScore, readSavedMatch } from "@/lib/matches";
 import { sessionCourts, venues, type Session } from "@/lib/play";
 import {
@@ -134,12 +135,16 @@ export function ScorePanel({ match, venue, court, editable, canManage = editable
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [confirmEnd, setConfirmEnd] = useState(false);
+  const [confirmationVersion, setConfirmationVersion] = useState<number>();
   const stage = matchStatus(match);
   const winner = gameWinner(state.score, setup.target);
   const serve = positions(setup, state);
   const server = setup.players[state.server];
   const receiver = setup.players[serve.receiver];
   const shared = !!match.sessionId;
+  const battlePending = match.battle?.status === "live";
+  const scoreEditable = editable && match.battle?.status !== "settled";
+  const confirmsPayout = confirmationVersion === match.version;
   const rally = (team: Team) => action({ action: "rally", id: match.id, winner: team });
 
   useEffect(() => {
@@ -165,7 +170,7 @@ export function ScorePanel({ match, venue, court, editable, canManage = editable
   }
 
   return <div className="live-score-panel">
-    {shared ? <CourtFace match={match} rally={editable && stage === "Live" && !pending ? rally : undefined} /> : <div className="match-board">
+    {shared ? <CourtFace match={match} rally={scoreEditable && stage === "Live" && !pending ? rally : undefined} /> : <div className="match-board">
       <div className="board-heading"><span className="mini-icon"><MapPin size={20} /></span><div><h2>{court}</h2><p>{venue}</p></div></div>
       <CourtDiagram setup={setup} state={state} avatars={match.avatars} />
     </div>}
@@ -183,24 +188,34 @@ export function ScorePanel({ match, venue, court, editable, canManage = editable
       </div>}
       {match.ranked && stage !== "Ended" && <p className="ranked-match-note">
         <Trophy size={17} /> {stage === "Final"
-          ? `+${pointsPerGame} for each winner · −${pointsPerGame} for each opponent`
+          ? `+${xpPerGame} XP per player · ranked rating ±${pointsPerGame}`
           : "Ranked match"}
       </p>}
+      {match.battle && <p className="battle-pot"><Trophy size={17} /> {match.battle.status === "cancelled" ? "Battle stakes returned" : match.battle.status === "settled"
+        ? `${match.battle.stake * 2} Battle Points paid to each winner` : `${match.battle.stake * 4} Battle Points held${stage === "Final" ? " · Awaiting confirmation" : ""}`}</p>}
       {canSave && stage === "Final" && <button type="button" className="button button-soft wide" disabled={pending || saving} onClick={saved ? openProfile : () => void save()}>
         {saved ? <Check size={17} /> : <Trophy size={17} />} {saved ? "Saved · View match history" : saving ? "Saving…" : "Save to match history"}
       </button>}
       {editable && <div className="dialog-stack">
-        {stage === "Live" && <>{shared && <p className="scorekeeper-tip">Double-tap a team’s score or use a rally button.</p>}<div className="field-pair rally-actions">
+        {scoreEditable && stage === "Live" && <>{shared && <p className="scorekeeper-tip">Double-tap a team’s score or use a rally button.</p>}<div className="field-pair rally-actions">
           {([0, 1] as const).map((team) => <button key={team} type="button" className={`button ${team === serve.serving ? "button-primary" : "button-secondary"}`}
             disabled={pending || saving} onClick={() => rally(team)}>Team {team === 0 ? "A" : "B"} won rally</button>)}
         </div></>}
+        {battlePending && stage === "Final" && <div className="dialog-stack">
+          {confirmsPayout && <p>Confirm the final score to pay Team {winner === 0 ? "A" : "B"}. The score locks when the points are paid.</p>}
+          <button type="button" className="button button-primary" disabled={pending || saving}
+            onClick={() => confirmsPayout ? action({ action: "settle-battle", id: match.id }) : setConfirmationVersion(match.version)}>
+            {confirmsPayout ? "Confirm payout" : "Confirm battle result"}
+          </button>
+        </div>}
         <div className="button-row">
-          {editScore && !match.ended && <button className="button button-soft" type="button" disabled={pending || saving}
+          {scoreEditable && editScore && !match.ended && <button className="button button-soft" type="button" disabled={pending || saving}
             onClick={editScore}><PencilLine size={16} /> Enter score</button>}
-          {!match.ended && <button className="button button-secondary" type="button" disabled={(!match.rallyCount && !match.lastChange) || (!shared && saved) || pending || saving}
+          {scoreEditable && !match.ended && <button className="button button-secondary" type="button" disabled={(!match.rallyCount && !match.lastChange) || (!shared && saved) || pending || saving}
             onClick={() => action({ action: "undo", id: match.id })}><RotateCcw size={16} /> {match.lastChange === "manual-score" ? "Undo score edit" : "Undo rally"}</button>}
-          {canManage && (stage === "Live" ? <button className="button button-secondary" type="button" disabled={pending || saving}
-            onClick={() => confirmEnd ? action({ action: "end", id: match.id }) : setConfirmEnd(true)}>{confirmEnd ? "Confirm end match" : "End match"}</button>
+          {canManage && (stage === "Live" || battlePending ? <button className="button button-secondary" type="button" disabled={pending || saving}
+            onClick={() => confirmEnd ? action({ action: "end", id: match.id }) : setConfirmEnd(true)}>{battlePending
+              ? confirmEnd ? "Confirm refund" : "End and refund battle" : confirmEnd ? "Confirm end match" : "End match"}</button>
             : <button className="button button-secondary" type="button" disabled={pending || saving} onClick={restart}>New match</button>)}
         </div>
       </div>}
@@ -262,7 +277,7 @@ export function HostedMatch({ session, courtIndex, match, assignedScorer, change
   const [editingMatch, setEditingMatch] = useState<string>();
   const canManage = session.owned && !session.endedAt;
   const editable = !session.endedAt && (canManage || assignedScorer);
-  const editing = editable && match && !match.ended && editingMatch === match.id;
+  const editing = editable && match && !match.ended && match.battle?.status !== "settled" && editingMatch === match.id;
 
   async function mutate(action: LiveMatchAction, version?: number) {
     if (pending) return;

@@ -9,6 +9,7 @@ import { playerTeam, targets, type DoublesSetup, type PlayerIndex } from "@/lib/
 import { Pickleball, PlayerPortrait } from "./player-art";
 import { EndSessionButton } from "./end-session";
 import { CourtBoard } from "./court-board";
+import { BattleRibbon } from "./points-battles";
 
 async function hostedRequest<T>(path = "", body?: unknown): Promise<T> {
   const response = await fetch("/api/hosted-play" + path, body ? {
@@ -72,7 +73,7 @@ function Roster({ roster, changing, checkIn, heading }: {
 
 function MatchBuilder({ data, selectedCourt, selectCourt, heading, pending, start, score, showRoster }: {
   data: HostedDashboard; selectedCourt?: number; selectCourt: (index: number) => void; heading: Ref<HTMLHeadingElement>; pending: boolean;
-  start: (court: HostedCourt, roster: RosterPlayer[], setup: Omit<DoublesSetup, "players">) => void;
+  start: (court: HostedCourt, roster: RosterPlayer[], setup: Omit<DoublesSetup, "players">, battleId?: string) => void;
   score: (court: HostedCourt) => void;
   showRoster: () => void;
 }) {
@@ -82,16 +83,21 @@ function MatchBuilder({ data, selectedCourt, selectCourt, heading, pending, star
   const [target, setTarget] = useState<DoublesSetup["target"]>(11);
   const [server, setServer] = useState<PlayerIndex>(0);
   const [receiver, setReceiver] = useState<PlayerIndex>(2);
-  const court = data.courts.find((row) => row.index === selectedCourt) ?? data.courts.find((row) => row.status !== "Live") ?? data.courts[0];
-  const players = availablePlayers(data.roster, category);
-  const lineup = manual ? chosen.map((id) => players.find((player) => player.id === id)).filter((player) => player !== undefined) : suggestLineup(players);
+  const [battleId, setBattleId] = useState("");
+  const battles = data.battles ?? [];
+  const battle = battles.find((row) => row.id === battleId);
+  const openCourt = (row: HostedCourt) => row.status !== "Live" && row.match?.battle?.status !== "live";
+  const court = data.courts.find((row) => row.index === selectedCourt) ?? data.courts.find(openCourt) ?? data.courts[0];
+  const players = availablePlayers(data.roster, battleId ? "" : category);
+  const selectedPlayers = battleId ? battle?.rosterIds ?? [] : chosen;
+  const lineup = battleId || manual ? selectedPlayers.map((id) => players.find((player) => player.id === id)).filter((player) => player !== undefined) : suggestLineup(players);
   const ready = lineup.length === 4;
-  const free = court.status !== "Live";
+  const free = openCourt(court);
   const receiverChoices: PlayerIndex[] = playerTeam(server) === 0 ? [2, 3] : [0, 1];
   const teams = ["Team A player 1", "Team A player 2", "Team B player 1", "Team B player 2"];
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (ready && free && !pending) start(court, lineup, { target, start: { server, receiver, side: "right", turn: 2, score: [0, 0] } });
+    if (ready && free && !pending) start(court, lineup, { target, start: { server, receiver, side: "right", turn: 2, score: [0, 0] } }, battle?.id);
   }
 
   return <form className="form-panel hosted-builder dialog-stack" onSubmit={submit}>
@@ -100,23 +106,32 @@ function MatchBuilder({ data, selectedCourt, selectCourt, heading, pending, star
       {data.courts.map((row) => <option key={row.index} value={row.index}>{row.name} · {row.status}</option>)}
     </select></label>
     {free ? <>
-      <div className="tabs" role="group" aria-label="Pairing method">
+      {(battles.length > 0 || battleId) && <label>Match type<select value={battleId} onChange={(event) => setBattleId(event.target.value)}>
+        <option value="">Regular match</option>
+        {battleId && !battle && <option value={battleId}>Battle unavailable</option>}
+        {battles.map((row) => <option value={row.id} key={row.id}>
+          Points Battle · {row.stake} each · {row.rosterIds.map((id) => data.roster.find((player) => player.id === id)?.label).join(" / ")}
+        </option>)}
+      </select></label>}
+      {battle && <div className="battle-pot"><BattleRibbon /> {battle.stake * 4} points in the pot</div>}
+      {!battleId && <div className="tabs" role="group" aria-label="Pairing method">
         <button className="tab" type="button" aria-pressed={!manual} onClick={() => setManual(false)}>Smart matchmaking</button>
         <button className="tab" type="button" aria-pressed={manual} onClick={() => setManual(true)}>Pick players</button>
-      </div>
+      </div>}
       <div className="field-pair">
-        <label>Match group<select value={category} onChange={(event) => { setCategory(matchCategory(event.target.value) ?? ""); setChosen(["", "", "", ""]); }}>
+        {!battleId && <label>Match group<select value={category} onChange={(event) => { setCategory(matchCategory(event.target.value) ?? ""); setChosen(["", "", "", ""]); }}>
           <option value="">All players</option><option value="women">Women only</option><option value="men">Men only</option>
-        </select></label>
+        </select></label>}
         <label>Play to<select value={target} onChange={(event) => setTarget(Number(event.target.value) as DoublesSetup["target"])}>
           {targets.map((value) => <option key={value} value={value}>{value} points</option>)}
         </select></label>
       </div>
-      {players.length < 4 && <div className="host-lineup-note">
-        <p className="profile-empty">{players.length} of 4 players ready{category ? " in this group" : ""}. Players must be checked in and off court.</p>
+      {(battleId ? !ready : players.length < 4) && <div className="host-lineup-note">
+        <p className="profile-empty">{battleId && !battle ? "This battle is no longer ready." :
+          `${battleId ? lineup.length : players.length} of 4 players ready${!battleId && category ? " in this group" : ""}. Players must be checked in and off court.`}</p>
         <button className="text-link" type="button" onClick={showRoster}>Go to player check-in</button>
       </div>}
-      {manual ? <div className="field-pair">
+      {manual && !battleId ? <div className="field-pair">
           {teams.map((label, index) => {
             const selected = players.some((player) => player.id === chosen[index]) ? chosen[index] : "";
             return <label key={label}>{label}<select value={selected} required onChange={(event) =>
@@ -134,7 +149,7 @@ function MatchBuilder({ data, selectedCourt, selectCourt, heading, pending, star
               {lineup.slice(team * 2, team * 2 + 2).map((player) => <span key={player.id}><PlayerPortrait avatar={player.avatar} name={player.name} size={24} />{player.label}
                 <small>{player.skill ? `${player.skill}.0` : "Unrated"} · {player.games} {player.games === 1 ? "game" : "games"}</small></span>)}</div>)}
           </div>
-          <p className="profile-empty">Players with fewer games go first. Ratings help balance the teams.</p>
+          <p className="profile-empty">{battleId ? "All four players accepted this lineup and stake." : "Players with fewer games go first. Ratings help balance the teams."}</p>
         </>}
       {ready && <div className="field-pair">
         <label>First server<select value={server} onChange={(event) => {
@@ -147,16 +162,16 @@ function MatchBuilder({ data, selectedCourt, selectCourt, heading, pending, star
         </select></label>
       </div>}
       {ready && <p className="profile-empty">
-        {lineup.every((player) => player.canRank) ? "Ranked match · leaderboard points update when the game finishes." : "Casual match · all four players need a PHILSA profile to earn points."}
+        {lineup.every((player) => player.canRank) ? "Ranked match · leaderboard rating updates when the game finishes." : "Casual match · PHILSA profiles can earn match XP."}
       </p>}
-      <button className="button button-primary wide" disabled={!ready || pending}><Play size={17} /> {pending ? "Starting…" : manual ? "Start match" : "Start suggested match"}</button>
+      <button className="button button-primary wide" disabled={!ready || pending}><Play size={17} /> {pending ? "Starting…" : battleId ? "Start Points Battle" : manual ? "Start match" : "Start suggested match"}</button>
     </> : <button type="button" className="button button-primary wide" onClick={() => score(court)}><Play size={17} /> Open scorekeeper</button>}
   </form>;
 }
 
 export function HostedPlayDashboard({ id, initialCourt, back, start, score, end }: {
   id: string; initialCourt?: number; back: () => void;
-  start: (play: PlaySummary, court: HostedCourt, lineup: RosterPlayer[], setup: Omit<DoublesSetup, "players">) => Promise<void>;
+  start: (play: PlaySummary, court: HostedCourt, lineup: RosterPlayer[], setup: Omit<DoublesSetup, "players">, battleId?: string) => Promise<void>;
   score: (play: PlaySummary, court: HostedCourt) => void;
   end: (id: string) => Promise<string>;
 }) {
@@ -206,11 +221,11 @@ export function HostedPlayDashboard({ id, initialCourt, back, start, score, end 
     finally { await load(); setAssigning(false); }
   }
 
-  async function startMatch(court: HostedCourt, lineup: RosterPlayer[], setup: Omit<DoublesSetup, "players">) {
+  async function startMatch(court: HostedCourt, lineup: RosterPlayer[], setup: Omit<DoublesSetup, "players">, battleId?: string) {
     if (!data) return;
     setStarting(true);
     setActionError("");
-    try { await start(data.session, court, lineup, setup); }
+    try { await start(data.session, court, lineup, setup, battleId); }
     catch (cause) { setActionError(cause instanceof Error ? cause.message : "The match couldn’t start."); await load(); }
     finally { setStarting(false); }
   }
@@ -261,7 +276,7 @@ export function HostedPlayDashboard({ id, initialCourt, back, start, score, end 
       </section>}
       <div className="hosted-grid">
         {ready && <MatchBuilder data={data} selectedCourt={selectedCourt} selectCourt={setSelectedCourt} heading={setupHeading} pending={starting}
-            start={(court, lineup, setup) => void startMatch(court, lineup, setup)} score={(court) => score(data.session, court)}
+            start={(court, lineup, setup, battleId) => void startMatch(court, lineup, setup, battleId)} score={(court) => score(data.session, court)}
             showRoster={() => rosterHeading.current?.focus()} />}
         <Roster roster={data.roster} heading={rosterHeading} changing={changing} checkIn={data.session.endedAt ? undefined : (player) => void checkIn(player)} />
       </div>

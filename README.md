@@ -22,6 +22,7 @@ node --import ./scripts/sites-env.mjs ./node_modules/wrangler/bin/wrangler.js d1
 node --import ./scripts/sites-env.mjs ./node_modules/wrangler/bin/wrangler.js d1 execute DB --local --config dist/server/wrangler.json --persist-to .wrangler/state --file drizzle/0010_club_chairman.sql
 node --import ./scripts/sites-env.mjs ./node_modules/wrangler/bin/wrangler.js d1 execute DB --local --config dist/server/wrangler.json --persist-to .wrangler/state --file drizzle/0011_site_admin.sql
 node --import ./scripts/sites-env.mjs ./node_modules/wrangler/bin/wrangler.js d1 execute DB --local --config dist/server/wrangler.json --persist-to .wrangler/state --file drizzle/0012_club_join_approval.sql
+node --import ./scripts/sites-env.mjs ./node_modules/wrangler/bin/wrangler.js d1 execute DB --local --config dist/server/wrangler.json --persist-to .wrangler/state --file drizzle/0013_xp_and_points_battles.sql
 npm run dev
 ```
 
@@ -45,11 +46,13 @@ Open-play sessions, court lists, rosters, live scores, and completed session gam
 
 Leaderboard scores start at 200. A completed match started from the hosted roster with four checked-in player profiles adds 10 points to each winner and subtracts 10 from each opponent. Standings use each player's current profile level and begin with matches played after the feature launches. Beginner includes Novice, and Advanced includes Dink Wizard. Score corrections update the standings, and completed ranked results are kept if the host cancels the session listing.
 
-Open-play details show the host and joined players. Hosts list a price per player in SAR, including free sessions. Players join with their profile and earn 5 points once per session while registered. Leaving or cancelling removes the join bonus. The host's automatically reserved spot and demo sessions carry no join bonus.
+Open-play details show the host and joined players. Hosts list a price per player in SAR, including free sessions. Each player earns 10 XP per completed hosted game, win or lose. Every 100 XP earns a level. Past ranked games count toward XP. Verified participants who registered for Open Play earn 5 Battle Points after playing their first completed game in a session. Existing point balances are carried over to the Battle Points wallet, with a minimum starting balance of zero. Battle Points are in-app only.
+
+To invite someone to a Points Battle, open their profile from the Joined players list in an Open Play you both joined. Pick the other two doubles players and a stake of 5, 10, or 20 Battle Points per player. Each invited player gets an in-app notification. All four players must accept within two hours. A player's stake is held when they accept. The host can select a ready battle when starting a match. The court shows a red **POINTS BATTLE** banner for everyone watching.
 
 Open **Start match** from a court or **Hosted by me → Manage** to set up a match. The host checks in players on the session roster, then picks four or uses Smart matchmaking. Suggestions give priority to players with fewer games and balance the teams by skill rating. The host can filter for women’s or men’s doubles and choose who serves and receives first.
 
-The court board shows every court, its players, and its current score. Only the host can start matches or assign a registered participant as the session scorer. The host and assigned scorer can record rallies, undo a score change, or enter both team scores and select the serving player. A valid winning score completes the match and updates its result.
+The court board shows every court, its players, and its current score. Only the host can start matches or assign a registered participant as the session scorer. The host and assigned scorer can record rallies, undo a score change, or enter both team scores and select the serving player. A valid winning score completes the match and updates its result. For a Points Battle the host or scorer confirms the payout, the winning team splits the pot equally, and the score locks. Declining, withdrawing, expiry before play, or cancellation refunds held points.
 
 Ending a session closes the roster and scorekeeper, marks ongoing matches unfinished, and keeps completed games in the host dashboard. Hosts can reopen the results from **Open play → Hosted by me**.
 

@@ -3,6 +3,7 @@ import type { HostedPlay, RosterPlayer } from "./hosted-play";
 import { matchCategory, skillLevels, type PlayerAvatar } from "./players";
 import type { LiveMatch } from "./live-matches";
 import { scoreGame, type DoublesSetup, type ScoreEvent } from "./side-out";
+import type { BattleCourt } from "./points-battles";
 
 export type HostedRow = {
   id: string; title: string; venue: string; starts_at: string; ended_at: string | null; court: string; courts_json: string; capacity: number; player_count: number;
@@ -12,7 +13,11 @@ export type MatchRow = {
   id: string; session_id: string; court_index: number; setup: string; rallies: string; version: number;
   updated_at: string; ended: number; completed: number; roster_ids: string | null; mutation_id: string | null;
   ranked_profiles: string | null; player_avatars: string | null;
+  participant_profiles: string | null;
+  battle_id?: string | null; battle_stake?: number; battle_status?: BattleCourt["status"]; battle_winner?: BattleCourt["winner"];
 };
+export const courtMatchesQuery = `SELECT m.*, b.id AS battle_id, b.stake AS battle_stake, b.status AS battle_status, b.winner AS battle_winner
+  FROM play_court_matches m LEFT JOIN philsa_points_battles b ON b.session_id = m.session_id AND b.match_id = m.id`;
 type RegisteredRow = { player: string; name: string; checked_in_at: string | null; skill_level: number | null; match_category: string | null;
   profile_id: string | null; avatar: PlayerAvatar | null; eligible: number };
 export type RegisteredPlayer = RosterPlayer & { key: string; profileId: string | null };
@@ -37,6 +42,8 @@ export function displayMatch(row: MatchRow): LiveMatch {
     ranked: Boolean(row.ranked_profiles),
     avatars: row.player_avatars ? JSON.parse(row.player_avatars) : undefined,
     lastChange: events.length ? typeof events.at(-1) === "number" ? "rally" : "manual-score" : undefined,
+    battle: row.battle_id && row.battle_status && row.battle_stake
+      ? { id: row.battle_id, stake: row.battle_stake, status: row.battle_status, winner: row.battle_winner ?? undefined } : undefined,
   };
 }
 

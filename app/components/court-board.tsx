@@ -4,6 +4,7 @@ import { useRef } from "react";
 import { matchStatus, type LiveMatch } from "@/lib/live-matches";
 import { positions, type Team } from "@/lib/side-out";
 import { Pickleball, PlayerPortrait } from "./player-art";
+import { BattleRibbon } from "./points-battles";
 
 const teams = [0, 1] as const;
 const teamNames = ["Team A", "Team B"] as const;
@@ -35,7 +36,9 @@ export function CourtFace({ match, compact = false, rally }: {
     </div>;
   }
 
-  return <div className={`court-face${compact ? " court-face-compact" : ""}`}>
+  const pointsBattle = match.battle && match.battle.status !== "cancelled";
+  return <div className={`court-face${compact ? " court-face-compact" : ""}${pointsBattle ? " court-face-battle" : ""}`}>
+    {pointsBattle && <BattleRibbon />}
     {lineup(0)}
     <div className="court-score-strip">
       {teams.map((team) => {
@@ -63,8 +66,9 @@ export function CourtBoard({ courts, canManage, canScore, ended = false, loading
   return <div className="court-board-grid">
     {courts.map(({ name, match }, index) => {
       const status = match ? matchStatus(match) : ended ? "Unused" : "Ready";
-      const action = match ? (status === "Live" && canScore ? "Keep score" : "View score") : "Start match";
-      return <article className="court-board-card" key={index} aria-label={name}>
+      const pointsBattle = match?.battle && match.battle.status !== "cancelled";
+      const action = match ? (status === "Live" && canScore ? "Keep score" : status === "Final" && canScore && match.battle?.status === "live" ? "Confirm result" : "View score") : "Start match";
+      return <article className={`court-board-card${pointsBattle ? " court-board-battle" : ""}`} key={index} aria-label={name}>
         <div className="court-board-card-heading"><h3>{name}</h3><span className={`court-status status-${status.toLowerCase()}`}>{status}</span></div>
         {match ? <>
           <CourtFace match={match} compact />

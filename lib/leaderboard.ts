@@ -27,8 +27,10 @@ export type RankedPlayer = {
   points: number;
 };
 
+export type PersonalRank = RankedPlayer & { battlePoints: number; xp: number };
+
 export type LeaderboardPage = {
   players: (RankedPlayer & { rank: number })[];
-  me: RankedPlayer | null;
+  me: PersonalRank | null;
   hasMore: boolean;
 };

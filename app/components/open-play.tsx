@@ -148,12 +148,13 @@ export function HostForm({ today, name, profileName, venue, venues, save }: {
   );
 }
 
-export function SessionDetails({ session, player, profileLoading, needsAccount, restriction, venues, createProfile, matches, scoresLoading, canScore, update, openCourt, manage }: {
+export function SessionDetails({ session, player, profileLoading, needsAccount, restriction, venues, createProfile, matches, scoresLoading, canScore, update, openCourt, manage, openPlayer }: {
   session: Session; player: Player | null; profileLoading: boolean; needsAccount: boolean; createProfile: () => void;
   update: (action: SessionAction) => Promise<void>;
   openCourt: (courtIndex: number, match?: LiveMatch) => void; matches: LiveMatch[]; manage: () => void;
   scoresLoading: boolean; canScore: boolean;
   restriction: string; venues: Venue[];
+  openPlayer: (id: string) => void;
 }) {
   const [pending, setPending] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
@@ -163,7 +164,7 @@ export function SessionDetails({ session, player, profileLoading, needsAccount, 
   const mapQuery = mapTarget(session.mapUrl, venue ? venueQuery(venue) : `${session.venue}, Jeddah`);
   const spots = session.capacity - session.players.length;
   const canJoin = spots > 0 && !session.endedAt && Date.parse(session.startsAt) > Date.now();
-  const roster = session.roster ?? session.players.map((name) => ({ name, avatar: undefined, host: name === session.host }));
+  const roster: NonNullable<Session["roster"]> = session.roster ?? session.players.map((name) => ({ name, host: name === session.host }));
 
   async function change(action: "join" | "leave" | "cancel") {
     setPending(true);
@@ -197,9 +198,9 @@ export function SessionDetails({ session, player, profileLoading, needsAccount, 
       {session.notes && <p>{session.notes}</p>}
       <div className="session-facts">
         <div><small>Price per player</small><strong>{session.priceHalalas == null ? "Price not listed" : openPlayPrice(session.priceHalalas)}</strong></div>
-        {!!session.myJoinPoints || (!session.sample && !session.joined && canJoin) ?
-          <div className="session-reward"><small>{session.myJoinPoints ? "Join bonus earned" : "Join bonus"}</small>
-            <strong><Sparkles size={17} /> +{session.myJoinPoints || pointsPerOpenPlay} points</strong></div> : null}
+        {!!session.myJoinPoints || (!session.sample && !session.owned && (canJoin || (session.joined && !session.endedAt))) ?
+          <div className="session-reward"><small>{session.myJoinPoints ? "Play reward earned" : "Finish a game to earn"}</small>
+            <strong><Sparkles size={17} /> +{session.myJoinPoints || pointsPerOpenPlay} Battle Points</strong></div> : null}
       </div>
       <section className="session-court-board" aria-labelledby="session-courts-heading">
         <h3 id="session-courts-heading"><LayoutGrid size={17} /> Court board</h3>
@@ -210,8 +211,10 @@ export function SessionDetails({ session, player, profileLoading, needsAccount, 
       <section className="form-panel session-roster" aria-labelledby="joined-players">
         <h3 id="joined-players"><UsersRound size={18} /> Joined players <small>{roster.length}/{session.capacity}</small></h3>
         {roster.length ? <ul>{roster.map((entry, index) => <li key={index}>
-          <PlayerPortrait avatar={entry.avatar} name={entry.name} size={34} />
-          <strong>{entry.name}</strong>{entry.host && <small>Host</small>}
+          {entry.profileId ? <button className="roster-profile-link" type="button" onClick={() => { if (entry.profileId) openPlayer(entry.profileId); }}>
+            <PlayerPortrait avatar={entry.avatar} name={entry.name} size={34} /><strong>{entry.name}</strong><span className="sr-only"> profile</span>
+          </button> : <><PlayerPortrait avatar={entry.avatar} name={entry.name} size={34} /><strong>{entry.name}</strong></>}
+          {entry.host && <small>Host</small>}
         </li>)}</ul> : <p>No players have joined yet.</p>}
       </section>
       {error && <p className="form-error" role="alert">{error}</p>}

@@ -2,8 +2,9 @@ import { sessionPlayer } from "@/lib/account";
 import { getDatabase } from "@/db/runtime";
 import { isAppJson, uuidPattern } from "@/lib/guest";
 import { rosterIdPattern, type HostedCourt } from "@/lib/hosted-play";
-import { displayMatch, gameRoster, hostedPlay, registeredPlayers, type HostedRow, type MatchRow } from "@/lib/hosted-storage";
+import { courtMatchesQuery, displayMatch, gameRoster, hostedPlay, registeredPlayers, type HostedRow, type MatchRow } from "@/lib/hosted-storage";
 import { matchStatus } from "@/lib/live-matches";
+import { readyBattles } from "@/lib/battle-storage";
 
 export const dynamic = "force-dynamic";
 const headers = { "Cache-Control": "no-store" };
@@ -34,7 +35,7 @@ export async function GET(request: Request) {
     const [roster, data] = await Promise.all([
       registeredPlayers(db, id),
       db.batch([
-        db.prepare("SELECT * FROM play_court_matches WHERE session_id = ?").bind(id),
+        db.prepare(`${courtMatchesQuery} WHERE m.session_id = ?`).bind(id),
         db.prepare("SELECT id, roster_ids, players FROM play_session_games WHERE session_id = ?").bind(id),
       ]),
     ]);
@@ -66,6 +67,7 @@ export async function GET(request: Request) {
     });
     return Response.json({
       session, courts, games: finishedIds.size,
+      battles: session.endedAt ? [] : await readyBattles(db, id, roster),
       scorerId: roster.find(({ key }) => key === row.scorer)?.id ?? null,
       roster: roster.map(({ key, profileId: _profileId, ...player }) => ({ ...player, host: key === owner })),
     }, { headers });

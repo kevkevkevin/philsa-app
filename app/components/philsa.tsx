@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  CalendarDays, Check, CircleDot, House, MapPin, Map, Search, Smartphone, UsersRound, UserRound, Play, Phone, List, Trophy,
+  Bell, CalendarDays, Check, CircleDot, House, MapPin, Map, Search, Smartphone, UsersRound, UserRound, Play, Phone, List, Trophy,
 } from "lucide-react";
 import { googleMaps, sampleSessions, sessionCourts, venueMapUrl, venueQuery, type Session, type SessionAction, type SessionInput, type Venue } from "@/lib/play";
 import { Dialog, MapPreview, VenueDetails } from "./ui";
@@ -22,6 +22,9 @@ import type { HostedCourt, HostedPlay as PlaySummary, RosterPlayer } from "@/lib
 import type { DoublesSetup } from "@/lib/side-out";
 import { playerStatusMessage } from "@/lib/moderation";
 import { AdminDashboard } from "./admin";
+import { usePointsBattles } from "@/hooks/use-points-battles";
+import type { BattlePlayer } from "@/lib/points-battles";
+import { BattleInvitations, BattlePlayerProfile } from "./points-battles";
 
 const navigation = [
   { id: "home", name: "Clubhouse", mobile: "Home", icon: House },
@@ -37,7 +40,8 @@ type View = (typeof navigation)[number]["id"] | "admin";
 type ProfileIntent = { registerNext?: boolean; club?: Club; returnSessionId?: string; hostAfter?: { venue?: Venue } };
 type Overlay = { type: "host"; venue?: Venue } | { type: "court"; venue: Venue } | { type: "session"; id: string }
   | ({ type: "onboarding" } & ProfileIntent) | ({ type: "account"; mode: AccountMode } & ProfileIntent) | { type: "edit-profile" } | { type: "guest-name" }
-  | { type: "register-club" } | { type: "club-profile"; id: string } | { type: "install" };
+  | { type: "register-club" } | { type: "club-profile"; id: string } | { type: "install" }
+  | { type: "battle-inbox" } | { type: "battle-player"; id: string; playerId: string };
 type InstallEvent = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> };
 type MatchSelection = { sessionId: string; courtIndex: number };
 type HostedSelection = { sessionId: string; courtIndex?: number };
@@ -137,7 +141,7 @@ export function Philsa({ today }: { today: string }) {
   const [hostedSelection, setHostedSelection] = useState<HostedSelection>();
   const [notice, setNotice] = useState("");
   const [signingOut, setSigningOut] = useState(false);
-  const [scoreRevision, setScoreRevision] = useState(0);
+  const [localScoreRevision, setScoreRevision] = useState(0);
   const [matchSelection, setMatchSelection] = useState<MatchSelection>();
   const [courtReturn, setCourtReturn] = useState<CourtReturn>();
   const [matchLocation, setMatchLocation] = useState("");
@@ -152,6 +156,19 @@ export function Philsa({ today }: { today: string }) {
   const { player, clubs, loading: playerLoading, canCreateProfile, profileError, authEnabled, signedIn, status, reloadClubs } = playerData;
   const displayName = player?.display_name ?? (authEnabled ? "" : name);
   const restriction = playerStatusMessage(status);
+  const battleViewer = signedIn && !restriction ? player?.id : undefined;
+  const battles = usePointsBattles(battleViewer);
+  const notifiedBattles = useRef<{ playerId?: string; ids: Set<string> }>({ ids: new Set() });
+  const incomingIds = battles.incoming.map((invite) => invite.id).join(",");
+  const scoreRevision = `${localScoreRevision}:${battles.current?.xp ?? ""}:${battles.current?.balance ?? ""}`;
+  useEffect(() => {
+    if (notifiedBattles.current.playerId !== battleViewer) notifiedBattles.current = { playerId: battleViewer, ids: new Set() };
+    if (!battleViewer || !incomingIds) return;
+    const ids = incomingIds.split(",");
+    const unseen = ids.filter((id) => !notifiedBattles.current.ids.has(id));
+    for (const id of unseen) notifiedBattles.current.ids.add(id);
+    if (unseen.length) setNotice(unseen.length === 1 ? "New Points Battle invitation!" : `${unseen.length} new Points Battle invitations!`);
+  }, [battleViewer, incomingIds]);
   const viewingMembership = view === "profile" || view === "clubs" || overlay?.type === "club-profile";
 
   useEffect(() => {
@@ -332,9 +349,9 @@ export function Philsa({ today }: { today: string }) {
     go("open-play", `#hosted=${id}${courtIndex === undefined ? "" : `&court=${courtIndex + 1}`}`);
   }
 
-  async function startHostedMatch(play: PlaySummary, court: HostedCourt, lineup: RosterPlayer[], setup: Omit<DoublesSetup, "players">) {
+  async function startHostedMatch(play: PlaySummary, court: HostedCourt, lineup: RosterPlayer[], setup: Omit<DoublesSetup, "players">, battleId?: string) {
     await live.change(play.id, court.index, court.version, {
-      action: "start", id: crypto.randomUUID(), rosterIds: lineup.map((player) => player.id), setup,
+      action: "start", id: crypto.randomUUID(), rosterIds: lineup.map((player) => player.id), setup, battleId,
     });
     await refresh();
     openCourtScore(play, court.index, "hosted");
@@ -505,7 +522,10 @@ export function Philsa({ today }: { today: string }) {
   const allSessions = [...sessions, ...demoSessions];
   const openSessions = sessions.filter((session) => !session.endedAt);
   const listedSessions = openSessions.length ? openSessions : demoSessions;
-  const activeSession = overlay?.type === "session" ? allSessions.find((session) => session.id === overlay.id) : undefined;
+  const activeSession = overlay?.type === "session" || overlay?.type === "battle-player" ? allSessions.find((session) => session.id === overlay.id) : undefined;
+  const battleRoster = (activeSession?.roster ?? []).flatMap<BattlePlayer>((entry) => entry.profileId
+    ? [{ id: entry.profileId, name: entry.name, avatar: entry.avatar, username: entry.username, skill: entry.skill }] : []);
+  const battleOpponent = overlay?.type === "battle-player" ? battleRoster.find((entry) => entry.id === overlay.playerId) : undefined;
   const activeClub = overlay?.type === "club-profile" ? clubs.find((club) => club.id === overlay.id) : undefined;
   const matchSession = matchSelection ? allSessions.find((session) => session.id === matchSelection.sessionId) : undefined;
   const matchCourtIndex = matchSession && matchSelection && matchSelection.courtIndex < sessionCourts(matchSession).length
@@ -538,6 +558,11 @@ export function Philsa({ today }: { today: string }) {
           <div className="topbar-actions">
             <span className="city"><MapPin size={17} /> <span>Jeddah, Saudi Arabia</span></span>
             <button className="button button-primary top-host" type="button" onClick={() => requestHost()}><Pickleball size={24} /> Host open play</button>
+            {battleViewer && <button className="profile-button battle-bell" type="button"
+              aria-label={`Points Battle invitations${battles.incoming.length ? `, ${battles.incoming.length} waiting` : ""}`}
+              onClick={() => { setOverlay({ type: "battle-inbox" }); void battles.refresh(); }}>
+              <Bell size={19} />{battles.incoming.length > 0 && <span className="battle-bell-count" aria-hidden="true">{battles.incoming.length}</span>}
+            </button>}
             <button className="profile-button" type="button" aria-label="Player profile" onClick={() => go("profile")}>
               {player || name ? <PlayerPortrait avatar={player?.avatar} name={displayName} size={38} /> : <UserRound size={20} />}
             </button>
@@ -622,9 +647,21 @@ export function Philsa({ today }: { today: string }) {
         {activeSession ? <SessionDetails session={activeSession} player={player} profileLoading={playerLoading} needsAccount={authEnabled && !signedIn} restriction={restriction} venues={venues}
           createProfile={() => startOnboarding({ returnSessionId: activeSession.id })} matches={live.matches} scoresLoading={live.loading} update={(action) => update(activeSession, action)}
           canScore={!activeSession.endedAt && (activeSession.owned || live.scoringSessions.includes(activeSession.id))}
-          openCourt={(index, match) => openSessionCourt(activeSession, index, match, "session")} manage={() => manageHosted(activeSession.id)} />
+          openCourt={(index, match) => openSessionCourt(activeSession, index, match, "session")} manage={() => manageHosted(activeSession.id)}
+          openPlayer={(playerId) => setOverlay({ type: "battle-player", id: activeSession.id, playerId })} />
           : <div className="dialog-stack"><p>{loading ? "Loading session…" : loadError || "This session is no longer listed."}</p>
             {!loading && loadError && <button className="button button-secondary" type="button" onClick={() => void refresh()}>Try again</button>}</div>}
+      </Dialog>}
+      {overlay?.type === "battle-player" && <Dialog key={`battle-player:${overlay.playerId}`} title={battleOpponent?.name ?? "Player profile"}
+        description={activeSession?.title} onClose={() => openSession(overlay.id)}>
+        {activeSession && battleOpponent ? <BattlePlayerProfile person={battleOpponent} viewerId={battleViewer} roster={battleRoster}
+          sessionId={activeSession.id} balance={battles.current?.balance} canInvite={activeSession.joined && !activeSession.endedAt && !activeSession.sample}
+          offer={async (input) => { await battles.change(input); openSession(activeSession.id); setNotice("Points Battle invitations sent."); }} />
+          : <p>This player’s roster profile is unavailable.</p>}
+      </Dialog>}
+      {overlay?.type === "battle-inbox" && <Dialog key="battle-inbox" title="Points Battle invitations" onClose={close}>
+        <BattleInvitations invitations={battles.current?.invitations ?? []} balance={battles.current?.balance} loaded={!!battles.current}
+          failed={battles.failed} refresh={() => void battles.refresh()} respond={battles.change} open={openSession} />
       </Dialog>}
       {view === "match" && !practice && !overlay && matchSelection && matchSession && <Dialog key={`match:${matchSession.id}:${matchCourtIndex}`}
         title={sessionCourts(matchSession)[matchCourtIndex]} description={matchSession.venue} onClose={closeMatch} scorekeeper>

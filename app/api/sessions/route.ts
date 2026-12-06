@@ -6,7 +6,7 @@ import { isAppJson, uuidPattern } from "@/lib/guest";
 import { sessionPlayer } from "@/lib/account";
 import { liveWindow } from "@/lib/live-matches";
 import { pointsPerOpenPlay } from "@/lib/leaderboard";
-import type { PlayerAvatar } from "@/lib/players";
+import type { PlayerAvatar, PlayerSkill } from "@/lib/players";
 import { playerStatusMessage } from "@/lib/moderation";
 
 export const dynamic = "force-dynamic";
@@ -18,13 +18,16 @@ type PlayRow = {
   map_url: string; starts_at: string; ended_at: string | null; duration: number; capacity: number;
   level: Level; notes: string; host: string; price_halalas: number | null; player: string | null; name: string | null;
   avatar: PlayerAvatar | null; join_points: number | null;
+  profile_id: string | null; username: string | null; skill_level: PlayerSkill | null; play_reward: number;
 };
 
 async function listSessions(db: Database, key: string) {
   const threshold = new Date(Date.now() - 6 * hour).toISOString();
   const recent = new Date(Date.now() - liveWindow).toISOString();
   const { results } = await db.prepare(`
-    SELECT s.*, r.player, r.name, r.join_points, coalesce(linked.avatar, guest.avatar) AS avatar
+    SELECT s.*, r.player, r.name, r.join_points, coalesce(linked.avatar, guest.avatar) AS avatar, guest.username, guest.skill_level,
+      CASE WHEN a.player_key IS NOT NULL AND a.moderation_status <> 'banned' AND r.linked_profile_id IS NULL THEN guest.id END AS profile_id,
+      EXISTS (SELECT 1 FROM philsa_open_play_rewards bonus WHERE bonus.player_id = guest.id AND bonus.session_id = s.id) AS play_reward
     FROM (SELECT * FROM play_sessions p
           WHERE (p.ended_at IS NULL AND (p.starts_at >= ? OR EXISTS (
             SELECT 1 FROM play_court_matches m WHERE m.session_id = p.id AND m.updated_at >= ?
@@ -35,6 +38,7 @@ async function listSessions(db: Database, key: string) {
     LEFT JOIN play_registrations r ON r.session_id = s.id
     LEFT JOIN philsa_guest_profiles guest ON guest.player_key = r.player
     LEFT JOIN philsa_linked_profiles linked ON linked.id = r.linked_profile_id
+    LEFT JOIN philsa_accounts a ON a.player_key = r.player
     ORDER BY s.ended_at IS NOT NULL, CASE WHEN s.ended_at IS NULL THEN s.starts_at END, s.ended_at DESC, s.id, r.joined_at, r.player
   `).bind(threshold, recent, recent, key, key).all<PlayRow>();
   const sessions = new Map<string, Session>();
@@ -52,11 +56,12 @@ async function listSessions(db: Database, key: string) {
     }
     if (row.name) {
       session.players.push(row.name);
-      session.roster?.push({ name: row.name, avatar: row.avatar ?? undefined, host: row.player === row.owner });
+      session.roster?.push({ name: row.name, avatar: row.avatar ?? undefined, host: row.player === row.owner, profileId: row.profile_id ?? undefined,
+        username: row.profile_id ? row.username ?? undefined : undefined, skill: row.profile_id ? row.skill_level ?? undefined : undefined });
     }
     if (row.player === key) {
       session.joined = true;
-      session.myJoinPoints = row.join_points ?? 0;
+      session.myJoinPoints = row.play_reward ? pointsPerOpenPlay : row.join_points ?? 0;
     }
   }
   return [...sessions.values()];
@@ -183,14 +188,14 @@ export async function POST(request: Request) {
       if (!name) return fail("Create your player profile to join open play.", 403);
       const now = new Date().toISOString();
       const result = await db.prepare(`
-        INSERT INTO play_registrations (session_id, player, name, joined_at, join_points)
-        SELECT ?, ?, ?, ?, ?
+        INSERT INTO play_registrations (session_id, player, name, joined_at)
+        SELECT ?, ?, ?, ?
         WHERE EXISTS (
           SELECT 1 FROM play_sessions s WHERE s.id = ? AND s.starts_at > ? AND s.ended_at IS NULL
           AND s.capacity > (SELECT COUNT(*) FROM play_registrations r WHERE r.session_id = s.id)
         )
         ON CONFLICT DO NOTHING
-      `).bind(id, key, name, now, pointsPerOpenPlay, id, now).run();
+      `).bind(id, key, name, now, id, now).run();
       if (!result.meta.changes) {
         const existing = await db.prepare(`
           SELECT 1 FROM play_registrations r JOIN play_sessions s ON s.id = r.session_id
@@ -199,13 +204,15 @@ export async function POST(request: Request) {
           .bind(id, key).first();
         if (!existing) return fail("This session is full, has started, or is no longer available.", 409);
       }
-      return Response.json({ id, awardedPoints: result.meta.changes ? pointsPerOpenPlay : 0 }, { headers });
+      return Response.json({ id, awardedPoints: 0 }, { headers });
     } else if (body.action === "leave") {
       const result = await db.prepare(`
         DELETE FROM play_registrations WHERE session_id = ? AND player = ?
         AND EXISTS (SELECT 1 FROM play_sessions WHERE id = ? AND owner <> ? AND ended_at IS NULL)
-      `).bind(id, key, id, key).run();
-      if (!result.meta.changes) return fail("This spot could not be removed.", 409);
+        AND NOT EXISTS (SELECT 1 FROM philsa_points_battles b JOIN philsa_battle_players bp ON bp.battle_id = b.id
+          JOIN philsa_guest_profiles p ON p.id = bp.player_id WHERE b.session_id = ? AND b.status = 'live' AND p.player_key = ?)
+      `).bind(id, key, id, key, id, key).run();
+      if (!result.meta.changes) return fail("This spot could not be removed. A live Points Battle must finish or be refunded first.", 409);
     } else if (body.action === "end") {
       const now = new Date().toISOString();
       const [session] = await db.batch<{ ended_at: string }>([

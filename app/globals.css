@@ -624,6 +624,14 @@ button.court-score-tile:hover, button.court-score-tile:active { background: #283
 .leaderboard-rules span:last-child { background: #ffe7ef; color: #861a44; }
 .rank-join-points { margin-top: 5px; color: #735000; font-size: .8rem; font-weight: 800; }
 .ranking-card .rank-join-points { color: #ffe478; }
+.rank-join-points { display: flex; align-items: center; gap: 5px; }
+.ranking-xp { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px 10px; width: min(100%, 260px); margin-top: 10px; color: #fff; font-size: .8rem; }
+.ranking-xp strong { display: flex; align-items: center; gap: 5px; }
+.ranking-xp strong svg { color: #ffcffa; }
+.ranking-xp progress { width: 100%; height: 8px; border: 0; border-radius: 8px; background: #ffffff42; accent-color: #ffacf2; }
+.ranking-xp progress::-webkit-progress-bar { border-radius: 8px; background: #ffffff42; }
+.ranking-xp progress::-webkit-progress-value { border-radius: 8px; background: #ffacf2; }
+.ranking-xp progress::-moz-progress-bar { border-radius: 8px; background: #ffacf2; }
 .leaderboard-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; margin: 14px 0 10px; padding: 4px; border: 1px solid var(--line); border-radius: 17px; background: #fff; }
 .leaderboard-tabs .tab { min-height: 43px; border-radius: 13px; color: var(--blue-dark); font-size: .84rem; }
 .leaderboard-tabs .tab[aria-pressed="true"] { background: var(--blue); color: #fff; }
@@ -655,6 +663,37 @@ button.court-score-tile:hover, button.court-score-tile:active { background: #283
 .leaderboard-help summary { cursor: pointer; width: fit-content; padding: 8px 0; color: var(--blue-dark); font-weight: 800; }
 .leaderboard-help p { margin-bottom: 6px; }
 .leaderboard-help a { text-decoration: underline; }
+
+.battle-ribbon { display: flex; align-items: center; justify-content: center; gap: 5px; padding: 6px 8px; border-radius: 9px; background: #c9163d; color: #fff; font-size: .75rem; font-weight: 900; letter-spacing: .045em; text-align: center; }
+.battle-ribbon svg { flex: none; }
+.court-board-card.court-board-battle { border-color: #e6294c; background: #fff2f5; }
+.court-face.court-face-battle { border-color: #e6294c; background: #ff3758; }
+.court-face-battle .court-half-0 { background: #b61d42; }
+.court-face-battle .court-half-1 { background: #921c3c; }
+.court-face-battle .court-score-tile { background: #70132e; }
+.court-face-battle button.court-score-tile:is(:hover, :active) { background: #9a2142; }
+.court-face-battle .court-serve-ball { border-color: #70132e; }
+.battle-bell { position: relative; flex: none; }
+.battle-bell-count { position: absolute; top: -4px; right: -4px; display: grid; min-width: 18px; min-height: 18px; place-items: center; padding-inline: 3px; border: 1px solid #fff; border-radius: 999px; background: #c9163d; color: #fff; font-size: .63rem; font-weight: 850; }
+.roster-profile-link { display: flex; flex: 1; align-items: center; gap: 8px; min-width: 0; min-height: 36px; padding: 0; border: 0; background: transparent; color: var(--blue-dark); text-align: left; }
+.roster-profile-link svg { flex: none; }
+.roster-profile-link:hover strong { text-decoration: underline; }
+.battle-profile { display: flex; align-items: center; gap: 12px; }
+.battle-profile p, .battle-offer > p:not(.battle-pot, .form-error) { color: var(--muted); }
+.battle-pot { display: flex; align-items: center; gap: 7px; padding: 8px 11px; border-radius: 11px; background: #ffe6ed; color: #8f1738; font-size: .85rem; font-weight: 800; }
+.battle-pot svg { flex: none; }
+.battle-inbox { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.battle-invite-heading { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 5px 8px; }
+.battle-invite-heading > span { color: #8f1738; font-size: .74rem; font-weight: 800; }
+.battle-teams { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.battle-teams > div { display: grid; align-content: start; gap: 5px; padding: 7px; border-radius: 10px; background: #fff; font-size: .78rem; }
+.battle-teams > div > span { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; overflow-wrap: anywhere; }
+.battle-teams small { color: #19583f; font-weight: 800; }
+
+@media (max-width: 400px) {
+  .topbar-actions:has(.battle-bell) .city { display: none; }
+  .court-board-card .battle-ribbon { padding-inline: 4px; font-size: .65rem; }
+}
 .ranked-match-note { display: flex; justify-content: center; align-items: center; gap: 6px; padding: 8px; border-radius: 10px; background: #fff5d5; color: #734900; font-size: .82rem; font-weight: 800; }
 
 @media (max-width: 570px) {
