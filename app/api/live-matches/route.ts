@@ -205,9 +205,11 @@ export async function POST(request: Request) {
     }
     if (completed) changes.push(saveFinished(id, setup.players, rosterIds, state.score, updatedAt));
     if (completed && participantProfiles) {
-      changes.push(db.prepare(`INSERT INTO philsa_completed_game_xp (session_id, match_id, player_id)
-        SELECT ?, ?, p.id FROM json_each(?) participant JOIN philsa_guest_profiles p ON p.id = participant.value WHERE ${verifiedWrite}
-        ON CONFLICT DO NOTHING`).bind(sessionId, id, participantProfiles, sessionId, courtIndex, mutationId));
+      changes.push(db.prepare(`INSERT INTO philsa_completed_game_xp (session_id, match_id, player_id, completed_at)
+        SELECT game.session_id, game.id, p.id, game.completed_at FROM play_session_games game, json_each(?) participant
+        JOIN philsa_guest_profiles p ON p.id = participant.value WHERE game.session_id = ? AND game.id = ? AND ${verifiedWrite}
+        ON CONFLICT DO UPDATE SET completed_at = excluded.completed_at WHERE philsa_completed_game_xp.completed_at IS NULL`)
+        .bind(participantProfiles, sessionId, id, sessionId, courtIndex, mutationId));
       changes.push(db.prepare(`INSERT INTO philsa_open_play_rewards (session_id, player_id)
         SELECT s.id, p.id FROM json_each(?) participant JOIN philsa_guest_profiles p ON p.id = participant.value
         JOIN play_registrations r ON r.player = p.player_key JOIN play_sessions s ON s.id = r.session_id

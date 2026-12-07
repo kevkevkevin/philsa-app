@@ -290,10 +290,11 @@ function MyClubRequest({ club, status, cancel }: { club?: Club; status: ClubRequ
   </div>;
 }
 
-export function PlayerProfile({ player, club, requestedClub, cancelClubRequest, sessions, loading, canCreateProfile, error, restriction, canEdit, admin, edit, start, openSession, openClub, browsePlay, browseClubs, retry, install, openLeaderboard, scoreRevision, logIn, signUp, logOut, signingOut }: {
+export function PlayerProfile({ player, club, requestedClub, cancelClubRequest, sessions, loading, canCreateProfile, error, restriction, canEdit, admin, edit, start, openSession, openClub, browsePlay, browseClubs, retry, install, openLeaderboard, openChallenges, scoreRevision, logIn, signUp, logOut, signingOut }: {
   player: Player | null; club?: Club; sessions: Session[]; loading: boolean; canCreateProfile: boolean; error: string; edit: () => void; start: () => void;
   openSession: (id: string) => void; browsePlay: () => void; browseClubs: () => void; retry: () => void; install: () => void; openLeaderboard: () => void;
   openClub: (club: Club) => void;
+  openChallenges: () => void;
   requestedClub?: Club; cancelClubRequest: (clubId: string) => Promise<void>;
   restriction: string; canEdit: boolean; admin?: () => void;
   scoreRevision: string;
@@ -336,7 +337,7 @@ export function PlayerProfile({ player, club, requestedClub, cancelClubRequest, 
         </div>
       </div>
       {restriction && <div className="load-error" role="status"><span>{restriction}</span><button className="text-link" type="button" onClick={retry}>Check account status</button></div>}
-      <RankingCard key={player.id} player={player} open={openLeaderboard} scoreRevision={scoreRevision} />
+      <RankingCard key={player.id} player={player} open={openLeaderboard} challenges={openChallenges} scoreRevision={scoreRevision} />
       <div className="profile-grid">
         <section className="form-panel profile-panel">
           <h2><CalendarDays size={19} /> Upcoming games</h2>

@@ -191,4 +191,5 @@ export const completedGameXp = sqliteTable("philsa_completed_game_xp", {
   sessionId: text("session_id").notNull(),
   matchId: text("match_id").notNull(),
   playerId: text("player_id").notNull().references(() => guestProfiles.id, { onDelete: "cascade" }),
+  completedAt: text("completed_at"),
 }, (table) => [primaryKey({ columns: [table.sessionId, table.matchId, table.playerId] }), index("philsa_completed_game_xp_player_idx").on(table.playerId)]);

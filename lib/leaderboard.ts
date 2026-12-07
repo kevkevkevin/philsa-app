@@ -1,4 +1,5 @@
 import type { PlayerAvatar, PlayerSkill } from "./players";
+import type { WeeklyPlay } from "./challenges";
 
 export const startingPoints = 200;
 export const pointsPerGame = 10;
@@ -28,6 +29,7 @@ export type RankedPlayer = {
 };
 
 export type PersonalRank = RankedPlayer & { battlePoints: number; xp: number };
+export type PersonalProgress = { me: PersonalRank | null; weekly: WeeklyPlay | null };
 
 export type LeaderboardPage = {
   players: (RankedPlayer & { rank: number })[];

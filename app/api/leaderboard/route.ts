@@ -2,7 +2,7 @@ import { sessionPlayer } from "@/lib/account";
 import { getDatabase } from "@/db/runtime";
 import { divisions, pointsPerGame, pointsPerOpenPlay, startingPoints, type Division, type PersonalRank, type RankedPlayer } from "@/lib/leaderboard";
 import { battleBalance } from "@/lib/battle-storage";
-import { xpPerGame } from "@/lib/points-battles";
+import { playerXp, readWeeklyPlay } from "@/lib/challenge-storage";
 
 export const dynamic = "force-dynamic";
 const headers = { "Cache-Control": "no-store" };
@@ -50,11 +50,14 @@ export async function GET(request: Request) {
     const me = key ? db.prepare(`
       WITH totals AS (${scoreTotals})
       SELECT ${scoreColumns}, ${battleBalance("totals.id")} AS battlePoints,
-        ${xpPerGame} * (SELECT count(*) FROM philsa_completed_game_xp xp WHERE xp.player_id = totals.id) AS xp
+        ${playerXp("totals.id")} AS xp
       FROM totals WHERE player_key = ? ORDER BY linked_at <> '', linked_at DESC LIMIT 1
     `).bind(key)
       .first<Omit<PersonalRank, "points">>().then((player) => player ? withPoints(player) : null) : null;
-    if (searchParams.has("me")) return Response.json({ me: await me }, { headers });
+    if (searchParams.has("me")) {
+      const player = await me;
+      return Response.json({ me: player, weekly: player ? await readWeeklyPlay(db, player.id, new Date()) : null }, { headers });
+    }
 
     const { min, max } = divisions[division as Division];
     const [standings, currentPlayer] = await Promise.all([

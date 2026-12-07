@@ -1,8 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Flame, Medal, Sparkles, Trophy } from "lucide-react";
-import { divisionFor, divisions, pointsPerGame, pointsPerOpenPlay, startingPoints, type Division, type LeaderboardPage, type PersonalRank } from "@/lib/leaderboard";
+import { Flame, Medal, Sparkles, Target, Trophy } from "lucide-react";
+import { usePersonalProgress } from "@/hooks/use-personal-progress";
+import { weekCount } from "@/lib/challenges";
+import { divisionFor, divisions, pointsPerGame, pointsPerOpenPlay, startingPoints, type Division, type LeaderboardPage } from "@/lib/leaderboard";
 import { playerLevel, xpPerGame, xpPerLevel } from "@/lib/points-battles";
 import { skillLevels, type Player } from "@/lib/players";
 import { Pickleball, PlayerPortrait } from "./player-art";
@@ -18,21 +20,11 @@ function MatchRecord({ wins, losses }: { wins: number; losses: number }) {
   return <span className="rank-record"><span>{wins} {wins === 1 ? "win" : "wins"}</span><span>{losses} {losses === 1 ? "loss" : "losses"}</span></span>;
 }
 
-export function RankingCard({ player, open, create, scoreRevision }: {
-  player: Player | null; open: () => void; create?: () => void; scoreRevision: string;
+export function RankingCard({ player, open, challenges, create, scoreRevision }: {
+  player: Player | null; open: () => void; challenges: () => void; create?: () => void; scoreRevision: string;
 }) {
-  const id = player?.id;
-  const [score, setScore] = useState<PersonalRank | null>();
-  const [error, setError] = useState(false);
-  useEffect(() => {
-    if (!id) return;
-    const controller = new AbortController();
-    setError(false);
-    void rankings<{ me: PersonalRank | null }>("me", controller.signal)
-      .then(({ me }) => { if (!controller.signal.aborted) setScore(me?.id === id ? me : null); })
-      .catch(() => { if (!controller.signal.aborted) setError(true); });
-    return () => controller.abort();
-  }, [id, scoreRevision]);
+  const { value, failed } = usePersonalProgress(player?.id, scoreRevision);
+  const score = value?.me;
 
   return <section className="ranking-card" aria-labelledby="your-points-heading">
     <div className="ranking-card-art" aria-hidden="true">
@@ -46,12 +38,14 @@ export function RankingCard({ player, open, create, scoreRevision }: {
         <div className="ranking-xp"><strong><Sparkles size={16} /> Level {playerLevel(score.xp)}</strong><span>{score.xp} XP</span>
           <progress aria-label="XP toward next level" value={score.xp % xpPerLevel} max={xpPerLevel} /></div>
         <MatchRecord wins={score.wins} losses={score.losses} />
-      </> : player ? <p className="ranking-card-note" role="status">{error ? "Your progress couldn’t be loaded." : score === null ? "Play a game to start earning XP." : "Loading your progress…"}</p>
+        {value?.weekly && <p className="ranking-streak"><Flame size={15} /> {weekCount(value.weekly.streak)} in your play streak</p>}
+      </> : player ? <p className="ranking-card-note" role="status">{failed ? "Your progress couldn’t be loaded." : score === null ? "Play a game to start earning XP." : "Loading your progress…"}</p>
         : <p className="ranking-score"><strong>{startingPoints}</strong> starting Battle Points</p>}
     </div>
     <div className="ranking-card-actions">
       {!player && create && <button className="button button-yellow" type="button" onClick={create}>Create profile</button>}
       <button className="ranking-link" type="button" onClick={open}><Trophy size={17} /> Leaderboard</button>
+      <button className="ranking-link" type="button" onClick={challenges}><Target size={17} /> Challenges</button>
     </div>
   </section>;
 }

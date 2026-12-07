@@ -632,6 +632,8 @@ button.court-score-tile:hover, button.court-score-tile:active { background: #283
 .ranking-xp progress::-webkit-progress-bar { border-radius: 8px; background: #ffffff42; }
 .ranking-xp progress::-webkit-progress-value { border-radius: 8px; background: #ffacf2; }
 .ranking-xp progress::-moz-progress-bar { border-radius: 8px; background: #ffacf2; }
+.ranking-streak { display: flex; align-items: center; gap: 5px; margin-top: 7px; color: #ffe2aa; font-size: .8rem; font-weight: 800; }
+.ranking-streak svg { flex: none; }
 .leaderboard-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; margin: 14px 0 10px; padding: 4px; border: 1px solid var(--line); border-radius: 17px; background: #fff; }
 .leaderboard-tabs .tab { min-height: 43px; border-radius: 13px; color: var(--blue-dark); font-size: .84rem; }
 .leaderboard-tabs .tab[aria-pressed="true"] { background: var(--blue); color: #fff; }
@@ -663,6 +665,43 @@ button.court-score-tile:hover, button.court-score-tile:active { background: #283
 .leaderboard-help summary { cursor: pointer; width: fit-content; padding: 8px 0; color: var(--blue-dark); font-weight: 800; }
 .leaderboard-help p { margin-bottom: 6px; }
 .leaderboard-help a { text-decoration: underline; }
+
+.challenges-screen { width: min(100%, 760px); }
+.challenges-screen .screen-heading { align-items: center; flex-wrap: wrap; }
+.challenges-screen .screen-heading .button { display: inline-flex; }
+.challenge-join { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 10px; margin-bottom: 15px; }
+.weekly-streak { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: 11px 15px; margin-bottom: 18px; padding: clamp(13px, 4vw, 23px); border: 1px solid #f0d0a6; border-radius: 23px; background: linear-gradient(128deg, #fff0d2, #fff7ed); color: #61351d; }
+.streak-icon { display: grid; place-items: center; width: 54px; aspect-ratio: 1; border: 1px solid #ffd0ab; border-radius: 17px; background: #ffe0bb; color: #aa431b; }
+.streak-copy h2 { font-size: .92rem; }
+.streak-copy strong { color: #87351a; font: 700 clamp(1.8rem, 5vw, 2.7rem)/1.12 var(--display); }
+.streak-copy p:last-child { margin-top: 4px; font-size: .84rem; }
+.streak-best { display: grid; gap: 3px; padding: 8px 11px; border-radius: 12px; background: #fffaf4; text-align: right; font-size: .76rem; }
+.streak-best strong { color: #87351a; font-size: .94rem; }
+.weekly-goals > .section-heading { flex-wrap: wrap; gap: 8px; }
+.weekly-goals h2 { display: flex; align-items: center; gap: 7px; }
+.weekly-goals h2 svg { color: var(--blue); }
+.challenge-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.challenge-card { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px 11px; padding: 11px; border: 1px solid var(--line); border-radius: 16px; background: #fff; }
+.challenge-card.challenge-complete { border-color: #b6dfc9; background: #f3fdf7; }
+.challenge-icon { display: grid; place-items: center; width: 43px; aspect-ratio: 1; border-radius: 13px; }
+.challenge-first-dink { background: #eee6ff; color: #6235af; }
+.challenge-triple-rally { background: #fff0cd; color: #854802; }
+.challenge-court-hopper { background: #e0f3ff; color: #215e9a; }
+.challenge-copy h3 { color: var(--blue-dark); font-size: .96rem; }
+.challenge-copy p { margin-top: 3px; color: var(--muted); font-size: .8rem; }
+.challenge-xp { display: inline-flex; align-items: center; gap: 4px; padding: 4px 7px; border-radius: 9px; background: #ede5ff; color: #5e359d; font-size: .73rem; white-space: nowrap; }
+.challenge-complete .challenge-xp { color: #17613c; background: #dff5e8; }
+.challenge-progress { grid-column: 2 / -1; display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: .72rem; font-weight: 800; }
+.challenge-progress progress { flex: 1; min-width: 0; height: 7px; border: 0; border-radius: 8px; background: #e7eafa; color: #7255ce; accent-color: #7255ce; }
+.challenge-progress progress::-webkit-progress-bar { border-radius: 8px; background: #e7eafa; }
+.challenge-progress progress::-webkit-progress-value { border-radius: 8px; background: currentColor; }
+.challenge-progress progress::-moz-progress-bar { border-radius: 8px; background: currentColor; }
+.challenge-complete .challenge-progress progress { color: #278352; accent-color: #278352; }
+
+@media (max-width: 420px) {
+  .weekly-streak { grid-template-columns: auto minmax(0, 1fr); align-items: center; }
+  .streak-best { grid-column: 2; display: flex; align-items: center; justify-content: space-between; text-align: left; }
+}
 
 .battle-ribbon { display: flex; align-items: center; justify-content: center; gap: 5px; padding: 6px 8px; border-radius: 9px; background: #c9163d; color: #fff; font-size: .75rem; font-weight: 900; letter-spacing: .045em; text-align: center; }
 .battle-ribbon svg { flex: none; }

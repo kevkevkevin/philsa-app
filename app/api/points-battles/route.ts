@@ -1,8 +1,9 @@
 import { getDatabase } from "@/db/runtime";
 import { sessionPlayer } from "@/lib/account";
 import { battleBalance, battleInbox, eligibleBattlePlayers } from "@/lib/battle-storage";
+import { playerXp } from "@/lib/challenge-storage";
 import { isAppJson, uuidPattern } from "@/lib/guest";
-import { battleInviteHours, battleStakes, xpPerGame } from "@/lib/points-battles";
+import { battleInviteHours, battleStakes } from "@/lib/points-battles";
 
 export const dynamic = "force-dynamic";
 const headers = { "Cache-Control": "no-store" };
@@ -14,8 +15,7 @@ export async function GET(request: Request) {
   try {
     const { key, signedIn } = await sessionPlayer(db, request);
     if (!key || !signedIn) return fail("Log in to see your battle invitations.", 403);
-    const profile = await db.prepare(`SELECT p.id, ${battleBalance("p.id")} AS balance,
-      ${xpPerGame} * (SELECT count(*) FROM philsa_completed_game_xp xp WHERE xp.player_id = p.id) AS xp
+    const profile = await db.prepare(`SELECT p.id, ${battleBalance("p.id")} AS balance, ${playerXp("p.id")} AS xp
       FROM philsa_guest_profiles p WHERE p.player_key = ?`)
       .bind(key).first<{ id: string; balance: number; xp: number }>();
     if (!profile) return fail("Create a profile before joining a Points Battle.", 403);
