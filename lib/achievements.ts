@@ -21,3 +21,8 @@ export function achievementCollection(progress?: AchievementProgress | null) {
     return { ...badge, current, earned: current === badge.target };
   });
 }
+
+export function nextAchievement(progress: AchievementProgress) {
+  return achievementCollection(progress).filter(({ earned }) => !earned)
+    .sort((a, b) => b.current / b.target - a.current / a.target)[0] ?? null;
+}

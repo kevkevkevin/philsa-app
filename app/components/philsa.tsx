@@ -451,7 +451,7 @@ export function Philsa({ today }: { today: string }) {
     try {
       await playerData.authenticate("logout");
       saveName("");
-      setSessions((current) => current.map((session) => ({ ...session, owned: false, joined: false, myJoinPoints: 0 })));
+      setSessions((current) => current.map((session) => ({ ...session, owned: false, joined: false, hasRecap: false, myJoinPoints: 0 })));
       setScoreRevision((revision) => revision + 1);
       await refresh();
       go("profile");
@@ -518,7 +518,7 @@ export function Philsa({ today }: { today: string }) {
   async function endSession(id: string) {
     const { endedAt } = await changeSession({ action: "end", id });
     if (!endedAt) throw new Error("The session could not be ended.");
-    setSessions((current) => current.map((session) => session.id === id ? { ...session, endedAt } : session));
+    setSessions((current) => current.map((session) => session.id === id ? { ...session, endedAt, hasRecap: true } : session));
     if (overlay?.type === "session") void live.refresh();
     setNotice("Session ended.");
     return endedAt;
@@ -580,7 +580,7 @@ export function Philsa({ today }: { today: string }) {
   const activeMatch = matchSession ? live.matches.find((match) => match.sessionId === matchSession.id && match.courtIndex === matchCourtIndex) : undefined;
   const location = matchSession?.venue || matchLocation;
   const displayed = view === "home" ? listedSessions.slice(0, 2)
-    : filter === "mine" ? allSessions.filter((session) => session.joined || session.owned)
+    : filter === "mine" ? allSessions.filter((session) => session.joined || session.owned || session.hasRecap)
       : filter === "beginner" ? listedSessions.filter((session) => session.level === "Beginner friendly" || session.level === "All levels")
         : listedSessions;
 
@@ -641,7 +641,7 @@ export function Philsa({ today }: { today: string }) {
           </>}
           {view === "open-play" && (hostedSelection ? <HostedPlayDashboard key={`${hostedSelection.sessionId}:${hostedSelection.courtIndex ?? "auto"}`}
             id={hostedSelection.sessionId} initialCourt={hostedSelection.courtIndex} focusBattles={hostedSelection.focusBattles} back={hostedList} start={startHostedMatch}
-            score={(play, court) => void scoreHostedMatch(play, court)} end={endSession} /> : <section className="screen">
+            score={(play, court) => void scoreHostedMatch(play, court)} end={endSession} recap={() => openSession(hostedSelection.sessionId)} /> : <section className="screen">
             <header className="screen-heading"><div><p className="section-kicker"><CalendarDays size={17} /> PLAY TOGETHER</p><h1>Open play</h1><p>Find a session, join the roster, or start one of your own.</p></div>
               <button className="button button-primary" type="button" onClick={() => requestHost()}><Pickleball size={22} /> Host open play</button></header>
             <div className="tabs play-tabs" aria-label="Filter open play">
@@ -680,6 +680,7 @@ export function Philsa({ today }: { today: string }) {
             loading={playerLoading} error={profileError} canCreateProfile={canCreateProfile} edit={() => setOverlay({ type: "edit-profile" })}
             start={() => canCreateProfile ? startOnboarding() : setOverlay({ type: "guest-name" })}
             openSession={openSession} openClub={openClub} browsePlay={() => go("open-play")} browseClubs={() => go("clubs")} retry={() => void playerData.reloadPlayer()}
+            browseRecaps={() => { setFilter("mine"); go("open-play"); }}
             logIn={authEnabled && !signedIn ? () => setOverlay({ type: "account", mode: "login" }) : undefined}
             signUp={authEnabled && !signedIn ? () => setOverlay({ type: "account", mode: "signup" }) : undefined}
             logOut={signedIn ? () => void logOut() : undefined} signingOut={signingOut}

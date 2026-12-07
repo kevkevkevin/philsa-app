@@ -18,29 +18,35 @@ type PlayRow = {
   map_url: string; starts_at: string; ended_at: string | null; duration: number; capacity: number;
   level: Level; notes: string; host: string; price_halalas: number | null; player: string | null; name: string | null;
   avatar: PlayerAvatar | null; join_points: number | null;
-  profile_id: string | null; username: string | null; skill_level: PlayerSkill | null; play_reward: number;
+  profile_id: string | null; username: string | null; skill_level: PlayerSkill | null; play_reward: number; has_recap: number;
 };
 
 async function listSessions(db: Database, key: string) {
   const threshold = new Date(Date.now() - 6 * hour).toISOString();
   const recent = new Date(Date.now() - liveWindow).toISOString();
   const { results } = await db.prepare(`
+    WITH player_key AS (SELECT ? AS key), recapped AS (
+      SELECT p.*, p.ended_at IS NOT NULL AND (p.owner = viewer.key OR EXISTS (
+        SELECT 1 FROM play_registrations member WHERE member.session_id = p.id AND member.player = viewer.key
+      ) OR p.id IN (
+        SELECT xp.session_id FROM philsa_completed_game_xp xp
+        WHERE xp.player_id = (SELECT id FROM philsa_guest_profiles WHERE player_key = viewer.key)
+      )) AS has_recap FROM play_sessions p CROSS JOIN player_key viewer
+    )
     SELECT s.*, r.player, r.name, r.join_points, coalesce(linked.avatar, guest.avatar) AS avatar, guest.username, guest.skill_level,
       CASE WHEN a.player_key IS NOT NULL AND a.moderation_status <> 'banned' AND r.linked_profile_id IS NULL THEN guest.id END AS profile_id,
       EXISTS (SELECT 1 FROM philsa_open_play_rewards bonus WHERE bonus.player_id = guest.id AND bonus.session_id = s.id) AS play_reward
-    FROM (SELECT * FROM play_sessions p
+    FROM (SELECT * FROM recapped p
           WHERE (p.ended_at IS NULL AND (p.starts_at >= ? OR EXISTS (
             SELECT 1 FROM play_court_matches m WHERE m.session_id = p.id AND m.updated_at >= ?
-          ))) OR p.ended_at >= ? OR (p.ended_at IS NOT NULL AND (p.owner = ? OR EXISTS (
-            SELECT 1 FROM play_registrations member WHERE member.session_id = p.id AND member.player = ?
-          )))
-          ORDER BY p.ended_at IS NOT NULL, CASE WHEN p.ended_at IS NULL THEN p.starts_at END, p.ended_at DESC, p.id LIMIT 150) s
+          ))) OR p.ended_at >= ? OR p.has_recap
+          ORDER BY p.ended_at IS NOT NULL, p.has_recap DESC, CASE WHEN p.ended_at IS NULL THEN p.starts_at END, p.ended_at DESC, p.id LIMIT 150) s
     LEFT JOIN play_registrations r ON r.session_id = s.id
     LEFT JOIN philsa_guest_profiles guest ON guest.player_key = r.player
     LEFT JOIN philsa_linked_profiles linked ON linked.id = r.linked_profile_id
     LEFT JOIN philsa_accounts a ON a.player_key = r.player
     ORDER BY s.ended_at IS NOT NULL, CASE WHEN s.ended_at IS NULL THEN s.starts_at END, s.ended_at DESC, s.id, r.joined_at, r.player
-  `).bind(threshold, recent, recent, key, key).all<PlayRow>();
+  `).bind(key, threshold, recent, recent).all<PlayRow>();
   const sessions = new Map<string, Session>();
   for (const row of results) {
     let session = sessions.get(row.id);
@@ -50,7 +56,7 @@ async function listSessions(db: Database, key: string) {
         courts: storedCourts(row),
         mapUrl: row.map_url, startsAt: row.starts_at, endedAt: row.ended_at, duration: row.duration,
         capacity: row.capacity, level: row.level, notes: row.notes, host: row.host, priceHalalas: row.price_halalas,
-        players: [], roster: [], joined: false, owned: row.owner === key, myJoinPoints: 0,
+        players: [], roster: [], joined: false, owned: row.owner === key, myJoinPoints: 0, hasRecap: Boolean(row.has_recap),
       };
       sessions.set(row.id, session);
     }

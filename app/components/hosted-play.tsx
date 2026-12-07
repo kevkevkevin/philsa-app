@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type FormEvent, type Ref } from "react";
-import { CalendarDays, Check, Flame, ListChecks, MapPin, Play, UsersRound } from "lucide-react";
+import { CalendarDays, Check, Flame, ListChecks, MapPin, Play, Sparkles, UsersRound } from "lucide-react";
 import { availablePlayers, suggestLineup, type HostedCourt, type HostedDashboard, type HostedPlay as PlaySummary, type RosterPlayer } from "@/lib/hosted-play";
 import { displayDate, jeddahTime } from "@/lib/play";
 import { matchCategory, matchCategoryLabels, skillLevels, type MatchCategory } from "@/lib/players";
@@ -205,11 +205,12 @@ function MatchBuilder({ data, selectedCourt, selectCourt, heading, pending, star
   </form>;
 }
 
-export function HostedPlayDashboard({ id, initialCourt, focusBattles, back, start, score, end }: {
+export function HostedPlayDashboard({ id, initialCourt, focusBattles, back, start, score, end, recap }: {
   id: string; initialCourt?: number; focusBattles?: boolean; back: () => void;
   start: (play: PlaySummary, court: HostedCourt, lineup: RosterPlayer[], setup: Omit<DoublesSetup, "players">, battleId?: string) => Promise<void>;
   score: (play: PlaySummary, court: HostedCourt) => void;
   end: (id: string) => Promise<string>;
+  recap: () => void;
 }) {
   const [data, setData] = useState<HostedDashboard>();
   const [error, setError] = useState("");
@@ -291,7 +292,8 @@ export function HostedPlayDashboard({ id, initialCourt, focusBattles, back, star
     {actionError && <p className="form-error" role="alert">{actionError}</p>}
     {!data && !error && <p role="status">Loading the host dashboard…</p>}
     {data && <>
-      {data.session.endedAt ? <p className="session-ended-note" role="status">Session ended {displayDate(data.session.endedAt)} at {jeddahTime(data.session.endedAt)}.</p>
+      {data.session.endedAt ? <div className="button-row"><p className="session-ended-note" role="status">Session ended {displayDate(data.session.endedAt)} at {jeddahTime(data.session.endedAt)}.</p>
+        <button className="button button-soft" type="button" onClick={recap}><Sparkles size={17} /> My recap</button></div>
         : <EndSessionButton end={finish} disabled={starting || assigning || Boolean(changing)} />}
       <div className="hosted-summary">
         <div><strong>{data.roster.length}/{data.session.capacity}</strong><span>Registered</span></div>

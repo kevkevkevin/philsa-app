@@ -184,6 +184,28 @@ button, a, input, select, textarea { -webkit-tap-highlight-color: transparent; }
 .icon-button:hover { background: var(--blue-soft); color: var(--blue-dark); }
 .dialog-stack { display: grid; gap: 12px; min-width: 0; }
 .dialog-stack > p, .location-line { color: var(--muted); font-size: .92rem; }
+.session-recap { display: grid; gap: 12px; min-width: 0; }
+.session-recap h3 { display: flex; align-items: center; gap: 8px; font: 700 1.3rem/1.15 var(--display); }
+.session-recap h3 svg { color: var(--blue); }
+.session-recap h4 { margin: 3px 0 0; font-size: 1rem; }
+.recap-card { display: grid; gap: 9px; min-width: 0; }
+.recap-image { display: block; width: 100%; height: auto; border-radius: 18px; background: #141a40; }
+.recap-share > * { flex: 1 1 auto; }
+.recap-summary { padding: 12px; border-radius: 12px; background: var(--blue-soft); font-weight: 750; }
+.recap-xp-note { color: var(--muted); font-size: .81rem; }
+.recap-badge { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; padding: 12px; border-radius: 15px; background: #f4f7ff; }
+.recap-badge small, .recap-badge p { color: var(--muted); font-size: .77rem; }
+.recap-badge strong { display: block; }
+.recap-badge .achievement-progress { margin-top: 5px; }
+.recap-game-list { display: grid; gap: 7px; list-style: none; margin: 0; padding: 0; }
+.recap-game-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 14px; }
+.recap-game-list li > div:first-child { overflow-wrap: anywhere; }
+.recap-game-list li small { margin-inline-start: 7px; color: var(--muted); }
+.recap-game-list li p { color: var(--muted); font-size: .79rem; }
+.recap-game-score { display: grid; justify-items: end; }
+.recap-game-score span { border-radius: 99px; padding: 2px 8px; font-size: .72rem; font-weight: 800; }
+.recap-won { background: #e0f9e7; color: #176247; }
+.recap-lost { background: #eef2f9; color: #505b75; }
 .location-line { display: flex; align-items: flex-start; gap: 8px; overflow-wrap: anywhere; }
 .location-line svg { margin-top: 2px; color: var(--blue); }
 .location-map { overflow: hidden; border: 1px solid #e2e6f0; border-radius: 15px; background: #f7f8ff; }

@@ -22,6 +22,11 @@ type RegisteredRow = { player: string; name: string; checked_in_at: string | nul
   profile_id: string | null; avatar: PlayerAvatar | null; eligible: number };
 export type RegisteredPlayer = RosterPlayer & { key: string; profileId: string | null };
 
+export async function rosterId(sessionId: string, key: string) {
+  const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${sessionId}:${key}`));
+  return Array.from(new Uint8Array(hash).slice(0, 16), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
 export function courtNames(row: Pick<HostedRow, "court" | "courts_json">): string[] {
   const courts = JSON.parse(row.courts_json) as string[];
   return courts.length ? courts : [row.court];
@@ -72,10 +77,8 @@ export async function registeredPlayers(db: Database, sessionId: string): Promis
       used.add(label.trim().toLowerCase());
     }
     first.add(canonical);
-    const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${sessionId}:${row.player}`));
-    const id = Array.from(new Uint8Array(hash).slice(0, 16), (byte) => byte.toString(16).padStart(2, "0")).join("");
     return {
-      id, key: row.player, name, label, checkedIn: Boolean(row.checked_in_at), games: 0, playing: false,
+      id: await rosterId(sessionId, row.player), key: row.player, name, label, checkedIn: Boolean(row.checked_in_at), games: 0, playing: false,
       profileId: row.profile_id, avatar: row.avatar ?? undefined, canRank: Boolean(row.profile_id),
       eligible: Boolean(row.eligible),
       skill: skillLevels.find((level) => level.value === row.skill_level)?.value ?? null, category: matchCategory(row.match_category),

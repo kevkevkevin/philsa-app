@@ -24,6 +24,7 @@ export type Session = {
   myJoinPoints?: number;
   joined: boolean;
   owned: boolean;
+  hasRecap?: boolean;
   sample?: boolean;
 };
 

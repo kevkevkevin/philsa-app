@@ -292,9 +292,9 @@ function MyClubRequest({ club, status, cancel }: { club?: Club; status: ClubRequ
   </div>;
 }
 
-export function PlayerProfile({ player, club, requestedClub, cancelClubRequest, sessions, loading, canCreateProfile, error, restriction, canEdit, admin, edit, start, openSession, openClub, browsePlay, browseClubs, retry, install, openLeaderboard, openChallenges, openAchievements, progress, logIn, signUp, logOut, signingOut }: {
+export function PlayerProfile({ player, club, requestedClub, cancelClubRequest, sessions, loading, canCreateProfile, error, restriction, canEdit, admin, edit, start, openSession, openClub, browsePlay, browseRecaps, browseClubs, retry, install, openLeaderboard, openChallenges, openAchievements, progress, logIn, signUp, logOut, signingOut }: {
   player: Player | null; club?: Club; sessions: Session[]; loading: boolean; canCreateProfile: boolean; error: string; edit: () => void; start: () => void;
-  openSession: (id: string) => void; browsePlay: () => void; browseClubs: () => void; retry: () => void; install: () => void; openLeaderboard: () => void;
+  openSession: (id: string) => void; browsePlay: () => void; browseRecaps: () => void; browseClubs: () => void; retry: () => void; install: () => void; openLeaderboard: () => void;
   openClub: (club: Club) => void;
   openChallenges: () => void;
   openAchievements: () => void;
@@ -325,6 +325,7 @@ export function PlayerProfile({ player, club, requestedClub, cancelClubRequest, 
   const skill = skillLevels.find((level) => level.value === player.skill_level);
   const requestedClubId = player.requested_club_id;
   const upcoming = sessions.filter((session) => !session.sample && !session.endedAt && (session.joined || session.owned) && Date.parse(session.startsAt) > Date.now());
+  const recaps = restriction ? [] : sessions.filter((session) => session.hasRecap);
 
   return (
     <section className="screen">
@@ -361,6 +362,14 @@ export function PlayerProfile({ player, club, requestedClub, cancelClubRequest, 
             status={player.club_request_status} cancel={canEdit ? () => cancelClubRequest(requestedClubId) : undefined} />}
           <button className="text-link" type="button" onClick={browseClubs}>Browse clubs</button>
         </section>
+        {recaps.length > 0 && <section className="form-panel profile-panel" aria-labelledby="profile-recaps">
+          <h2 id="profile-recaps"><Sparkles size={19} /> Open Play recaps</h2>
+          <ul className="profile-list">{recaps.slice(0, 4).map((session) => <li key={session.id}>
+            <div><strong>{session.title}</strong><p>{displayDate(session.startsAt)} · {session.venue}</p></div>
+            <button className="button button-soft" type="button" onClick={() => openSession(session.id)}>View recap<span className="sr-only">, {session.title}</span></button>
+          </li>)}</ul>
+          {recaps.length > 4 && <button className="text-link" type="button" onClick={browseRecaps}>See all my sessions <ChevronRight size={15} /></button>}
+        </section>}
         <ProfileHistory key={player.id} playerId={player.id} />
       </div>
       <div className="button-row profile-install">

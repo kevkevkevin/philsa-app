@@ -13,6 +13,7 @@ import { EndSessionButton } from "./end-session";
 import { pointsPerOpenPlay } from "@/lib/leaderboard";
 import type { Player } from "@/lib/players";
 import { CourtBoard } from "./court-board";
+import { SessionRecap } from "./open-play-recap";
 
 export function SessionCard({ session, open, index }: { session: Session; open: () => void; index: number }) {
   const parts = sessionDateParts(session.startsAt);
@@ -39,7 +40,7 @@ export function SessionCard({ session, open, index }: { session: Session; open: 
         </div>
         <div className="session-card-actions">
           {session.priceHalalas != null && <span className="session-price">{openPlayPrice(session.priceHalalas)}</span>}
-          <button type="button" className="button button-soft" onClick={open}>View session<span className="sr-only">, {session.title}</span></button>
+          <button type="button" className="button button-soft" onClick={open}>{session.hasRecap ? "View recap" : "View session"}<span className="sr-only">, {session.title}</span></button>
         </div>
       </div>
     </article>
@@ -192,6 +193,7 @@ export function SessionDetails({ session, player, profileLoading, needsAccount, 
     <div className="dialog-stack">
       {session.sample && <p className="sample-note">This is a sample session you can try out.</p>}
       {session.endedAt && <p className="session-ended-note" role="status">Session ended {displayDate(session.endedAt)} at {jeddahTime(session.endedAt)}.</p>}
+      {session.hasRecap && !restriction && <SessionRecap key={`${session.id}:${player?.id ?? "guest"}`} sessionId={session.id} />}
       <div className="location-line"><CalendarDays size={18} /><span>{displayDate(session.startsAt)} · {jeddahTime(session.startsAt)} · {session.duration} min</span></div>
       <div className="location-line"><MapPin size={18} /><span>{session.venue}</span></div>
       <div className="location-line"><UsersRound size={18} /><span>Hosted by {session.host} · {session.level}</span></div>
