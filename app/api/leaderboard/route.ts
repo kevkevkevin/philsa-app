@@ -1,8 +1,8 @@
 import { sessionPlayer } from "@/lib/account";
 import { getDatabase } from "@/db/runtime";
-import { divisions, pointsPerGame, pointsPerOpenPlay, startingPoints, type Division, type PersonalRank, type RankedPlayer } from "@/lib/leaderboard";
+import { divisions, pointsPerGame, pointsPerOpenPlay, startingPoints, type Division, type PersonalProgress, type PersonalRank, type RankedPlayer } from "@/lib/leaderboard";
 import { battleBalance } from "@/lib/battle-storage";
-import { playerXp, readWeeklyPlay } from "@/lib/challenge-storage";
+import { playerXp, readPlayProgress } from "@/lib/challenge-storage";
 
 export const dynamic = "force-dynamic";
 const headers = { "Cache-Control": "no-store" };
@@ -56,7 +56,8 @@ export async function GET(request: Request) {
       .first<Omit<PersonalRank, "points">>().then((player) => player ? withPoints(player) : null) : null;
     if (searchParams.has("me")) {
       const player = await me;
-      return Response.json({ me: player, weekly: player ? await readWeeklyPlay(db, player.id, new Date()) : null }, { headers });
+      const progress = player ? await readPlayProgress(db, player.id, player.wins, new Date()) : { weekly: null, achievements: null };
+      return Response.json({ me: player, ...progress } satisfies PersonalProgress, { headers });
     }
 
     const { min, max } = divisions[division as Division];

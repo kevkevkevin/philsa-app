@@ -3,11 +3,13 @@
 import { useEffect, useId, useState, type FormEvent } from "react";
 import { CalendarDays, Check, ChevronRight, CircleDot, ExternalLink, ImagePlus, LockKeyhole, LogOut, MapPin, Pencil, Plus, Search, ShieldCheck, Smartphone, Sparkles, Trophy, UserRound, UsersRound } from "lucide-react";
 import { loadMatchHistory } from "@/hooks/use-player-data";
+import type { PersonalProgressState } from "@/hooks/use-personal-progress";
 import { displayDate, jeddahTime, sessionCourtLabel, type Session } from "@/lib/play";
 import { bannerMimeTypes, bannerUploadLimit } from "@/lib/club-banners";
 import { foundingClub } from "@/lib/clubs";
 import { avatars, matchCategory, matchCategoryLabels, nameLockDays, saudiCities, skillLevels, type Club, type ClubRegistration, type ClubRequestStatus, type MatchCategory, type MatchResult, type Player, type PlayerAvatar, type PlayerFields, type PlayerSkill } from "@/lib/players";
 import { RankingCard } from "./leaderboard";
+import { AchievementShelf } from "./achievements";
 import { PlayerPortrait } from "./player-art";
 import { ClubPeople } from "./club-people";
 import { ClubMembership, JoinPolicyOptions } from "./club-membership";
@@ -290,14 +292,15 @@ function MyClubRequest({ club, status, cancel }: { club?: Club; status: ClubRequ
   </div>;
 }
 
-export function PlayerProfile({ player, club, requestedClub, cancelClubRequest, sessions, loading, canCreateProfile, error, restriction, canEdit, admin, edit, start, openSession, openClub, browsePlay, browseClubs, retry, install, openLeaderboard, openChallenges, scoreRevision, logIn, signUp, logOut, signingOut }: {
+export function PlayerProfile({ player, club, requestedClub, cancelClubRequest, sessions, loading, canCreateProfile, error, restriction, canEdit, admin, edit, start, openSession, openClub, browsePlay, browseClubs, retry, install, openLeaderboard, openChallenges, openAchievements, progress, logIn, signUp, logOut, signingOut }: {
   player: Player | null; club?: Club; sessions: Session[]; loading: boolean; canCreateProfile: boolean; error: string; edit: () => void; start: () => void;
   openSession: (id: string) => void; browsePlay: () => void; browseClubs: () => void; retry: () => void; install: () => void; openLeaderboard: () => void;
   openClub: (club: Club) => void;
   openChallenges: () => void;
+  openAchievements: () => void;
   requestedClub?: Club; cancelClubRequest: (clubId: string) => Promise<void>;
   restriction: string; canEdit: boolean; admin?: () => void;
-  scoreRevision: string;
+  progress: PersonalProgressState;
   logIn?: () => void; signUp?: () => void; logOut?: () => void; signingOut: boolean;
 }) {
   if (!player) return (
@@ -337,7 +340,8 @@ export function PlayerProfile({ player, club, requestedClub, cancelClubRequest, 
         </div>
       </div>
       {restriction && <div className="load-error" role="status"><span>{restriction}</span><button className="text-link" type="button" onClick={retry}>Check account status</button></div>}
-      <RankingCard key={player.id} player={player} open={openLeaderboard} challenges={openChallenges} scoreRevision={scoreRevision} />
+      <RankingCard player={player} open={openLeaderboard} challenges={openChallenges} progress={progress} />
+      <AchievementShelf progress={progress.value?.achievements} open={openAchievements} />
       <div className="profile-grid">
         <section className="form-panel profile-panel">
           <h2><CalendarDays size={19} /> Upcoming games</h2>

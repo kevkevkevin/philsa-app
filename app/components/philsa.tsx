@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import {
-  Bell, CalendarDays, Check, CircleDot, House, MapPin, Map, Search, Smartphone, Target, UsersRound, UserRound, Play, Phone, List, Trophy,
+  Award, Bell, CalendarDays, Check, CircleDot, House, MapPin, Map, Search, Smartphone, Target, UsersRound, UserRound, Play, Phone, List, Trophy,
 } from "lucide-react";
 import { googleMaps, sampleSessions, sessionCourts, venueMapUrl, venueQuery, type Session, type SessionAction, type SessionInput, type Venue } from "@/lib/play";
 import { Dialog, MapPreview, VenueDetails } from "./ui";
@@ -23,9 +23,11 @@ import type { DoublesSetup } from "@/lib/side-out";
 import { playerStatusMessage } from "@/lib/moderation";
 import { AdminDashboard } from "./admin";
 import { usePointsBattles } from "@/hooks/use-points-battles";
+import { usePersonalProgress } from "@/hooks/use-personal-progress";
 import type { BattleInvite, BattlePlayer } from "@/lib/points-battles";
 import { BattleInvitations, BattlePlayerProfile } from "./points-battles";
 import { ChallengesScreen } from "./challenges";
+import { AchievementsScreen } from "./achievements";
 
 const navigation = [
   { id: "home", name: "Clubhouse", mobile: "Home", icon: House },
@@ -35,9 +37,10 @@ const navigation = [
   { id: "clubs", name: "Clubs", mobile: "Clubs", icon: UsersRound },
   { id: "leaderboard", name: "Leaderboard", mobile: "Ranks", icon: Trophy },
   { id: "challenges", name: "Challenges", mobile: "Challenges", icon: Target },
+  { id: "achievements", name: "Achievements", mobile: "Achievements", icon: Award },
   { id: "profile", name: "My profile", mobile: "Profile", icon: UserRound },
 ] as const;
-const mobileNavigation = navigation.filter((item) => item.id !== "profile" && item.id !== "challenges");
+const mobileNavigation = navigation.filter((item) => item.id !== "profile" && item.id !== "challenges" && item.id !== "achievements");
 type View = (typeof navigation)[number]["id"] | "admin";
 type ProfileIntent = { registerNext?: boolean; club?: Club; returnSessionId?: string; hostAfter?: { venue?: Venue } };
 type Overlay = { type: "host"; venue?: Venue } | { type: "court"; venue: Venue } | { type: "session"; id: string }
@@ -165,6 +168,8 @@ export function Philsa({ today }: { today: string }) {
   const liveBattle = battles.current?.invitations.find((invite) => invite.court);
   const incomingIds = battles.incoming.map((invite) => invite.id).join(",");
   const scoreRevision = `${localScoreRevision}:${battles.current?.xp ?? ""}:${battles.current?.balance ?? ""}`;
+  const viewingProgress = view === "home" || view === "profile" || view === "challenges" || view === "achievements";
+  const progress = usePersonalProgress(viewingProgress ? player?.id : undefined, scoreRevision);
   useEffect(() => {
     if (notifiedBattles.current.playerId !== battleViewer) notifiedBattles.current = { playerId: battleViewer, ids: new Set() };
     if (!battleViewer || !incomingIds) return;
@@ -610,7 +615,7 @@ export function Philsa({ today }: { today: string }) {
           {view === "home" && <>
             <section className="clubhouse-intro" aria-labelledby="clubhouse-title">
               <h1 id="clubhouse-title">{displayName ? `Hi, ${displayName}!` : "See you on the court!"}</h1>
-              <RankingCard key={player?.id ?? "guest"} player={player} open={() => go("leaderboard")} challenges={() => go("challenges")} scoreRevision={scoreRevision}
+              <RankingCard player={player} open={() => go("leaderboard")} challenges={() => go("challenges")} progress={progress}
                 create={canCreateProfile || authEnabled ? () => startOnboarding() : undefined} />
             </section>
             <div className="clubhouse-actions">
@@ -659,7 +664,9 @@ export function Philsa({ today }: { today: string }) {
             open={openClub} />}
           {view === "leaderboard" && <Leaderboard key={player?.id ?? "guest"} player={player} scoreRevision={scoreRevision} />}
           {view === "challenges" && <ChallengesScreen playerId={restriction ? undefined : player?.id} loading={playerLoading} restriction={restriction}
-            scoreRevision={scoreRevision} create={() => startOnboarding()} browse={() => go("open-play")} />}
+            progress={progress} create={() => startOnboarding()} browse={() => go("open-play")} openAchievements={() => go("achievements")} />}
+          {view === "achievements" && <AchievementsScreen playerId={restriction ? undefined : player?.id} loading={playerLoading} restriction={restriction}
+            progress={progress} create={() => startOnboarding()} />}
           {view === "profile" && <PlayerProfile player={player} club={clubs.find((club) => club.id === player?.club_id)} sessions={sessions}
             requestedClub={clubs.find((club) => club.id === player?.requested_club_id)} cancelClubRequest={playerData.cancelClubRequest}
             restriction={restriction} canEdit={status !== "banned"} admin={playerData.admin ? () => go("admin") : undefined}
@@ -669,7 +676,8 @@ export function Philsa({ today }: { today: string }) {
             logIn={authEnabled && !signedIn ? () => setOverlay({ type: "account", mode: "login" }) : undefined}
             signUp={authEnabled && !signedIn ? () => setOverlay({ type: "account", mode: "signup" }) : undefined}
             logOut={signedIn ? () => void logOut() : undefined} signingOut={signingOut}
-            install={() => setOverlay({ type: "install" })} openLeaderboard={() => go("leaderboard")} openChallenges={() => go("challenges")} scoreRevision={scoreRevision} />}
+            install={() => setOverlay({ type: "install" })} openLeaderboard={() => go("leaderboard")} openChallenges={() => go("challenges")}
+            openAchievements={() => go("achievements")} progress={progress} />}
           {view === "admin" && <AdminDashboard allowed={signedIn && playerData.admin} loading={playerLoading} profile={() => go("profile")}
             catalogChanged={(catalog) => {
               if (catalog === "courts") void refreshCourts();

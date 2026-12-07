@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Flame, Medal, Sparkles, Target, Trophy } from "lucide-react";
-import { usePersonalProgress } from "@/hooks/use-personal-progress";
+import type { PersonalProgressState } from "@/hooks/use-personal-progress";
 import { weekCount } from "@/lib/challenges";
 import { divisionFor, divisions, pointsPerGame, pointsPerOpenPlay, startingPoints, type Division, type LeaderboardPage } from "@/lib/leaderboard";
 import { playerLevel, xpPerGame, xpPerLevel } from "@/lib/points-battles";
@@ -20,10 +20,10 @@ function MatchRecord({ wins, losses }: { wins: number; losses: number }) {
   return <span className="rank-record"><span>{wins} {wins === 1 ? "win" : "wins"}</span><span>{losses} {losses === 1 ? "loss" : "losses"}</span></span>;
 }
 
-export function RankingCard({ player, open, challenges, create, scoreRevision }: {
-  player: Player | null; open: () => void; challenges: () => void; create?: () => void; scoreRevision: string;
+export function RankingCard({ player, open, challenges, create, progress }: {
+  player: Player | null; open: () => void; challenges: () => void; create?: () => void; progress: PersonalProgressState;
 }) {
-  const { value, failed } = usePersonalProgress(player?.id, scoreRevision);
+  const { value, failed } = progress;
   const score = value?.me;
 
   return <section className="ranking-card" aria-labelledby="your-points-heading">

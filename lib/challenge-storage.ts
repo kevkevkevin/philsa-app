@@ -18,8 +18,17 @@ export function playerXp(profile: string) {
     FROM (${playByWeek(profile)}) AS weekly)`;
 }
 
-export async function readWeeklyPlay(db: Database, profileId: string, now: Date) {
-  const { results } = await db.prepare(`SELECT * FROM (${playByWeek("?")}) WHERE week IS NOT NULL ORDER BY week`)
-    .bind(profileId).all<WeekTotals>();
-  return weeklyPlay(results, now);
+export async function readPlayProgress(db: Database, profileId: string, rankedWins: number, now: Date) {
+  const [history, battles] = await Promise.all([
+    db.prepare(`${playByWeek("?")} ORDER BY week`).bind(profileId).all<Omit<WeekTotals, "week"> & { week: string | null }>(),
+    db.prepare(`SELECT count(*) AS wins FROM philsa_battle_players bp JOIN philsa_points_battles b ON b.id = bp.battle_id
+      WHERE bp.player_id = ? AND b.status = 'settled' AND b.winner = bp.slot / 2`).bind(profileId).first<{ wins: number }>(),
+  ]);
+  const weeks = history.results.filter((entry): entry is WeekTotals => entry.week !== null);
+  const weekly = weeklyPlay(weeks, now);
+  return { weekly, achievements: {
+    games: history.results.reduce((sum, entry) => sum + entry.games, 0), rankedWins, bestStreak: weekly.bestStreak,
+    weeklySweeps: weeks.filter((entry) => weeklyChallenges.every(({ metric, goal }) => entry[metric] >= goal)).length,
+    battleWins: battles?.wins ?? 0,
+  } };
 }

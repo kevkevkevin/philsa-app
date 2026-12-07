@@ -1,16 +1,17 @@
 "use client";
 
-import { CalendarDays, Check, Flame, MapPin, Sparkles, Target, Zap } from "lucide-react";
-import { usePersonalProgress } from "@/hooks/use-personal-progress";
+import { Award, CalendarDays, Check, Flame, MapPin, Sparkles, Target, Zap } from "lucide-react";
+import type { PersonalProgressState } from "@/hooks/use-personal-progress";
 import { weekCount, weeklyChallenges } from "@/lib/challenges";
 
 const challengeIcons = { "first-dink": Sparkles, "triple-rally": Zap, "court-hopper": MapPin };
 const weekDates = new Intl.DateTimeFormat("en", { timeZone: "Asia/Riyadh", month: "short", day: "numeric" });
 
-export function ChallengesScreen({ playerId, loading, restriction, scoreRevision, browse, create }: {
-  playerId?: string; loading: boolean; restriction: string; scoreRevision: string; browse: () => void; create: () => void;
+export function ChallengesScreen({ playerId, loading, restriction, progress, browse, create, openAchievements }: {
+  playerId?: string; loading: boolean; restriction: string; progress: PersonalProgressState;
+  browse: () => void; create: () => void; openAchievements: () => void;
 }) {
-  const { value, failed, retry } = usePersonalProgress(playerId, scoreRevision);
+  const { value, failed, retry } = progress;
   const week = value?.weekly;
   const earned = week ? weeklyChallenges.reduce((sum, rule) => sum + (week[rule.metric] >= rule.goal ? rule.xp : 0), 0) : 0;
   const totalXp = weeklyChallenges.reduce((sum, rule) => sum + rule.xp, 0);
@@ -50,5 +51,6 @@ export function ChallengesScreen({ playerId, loading, restriction, scoreRevision
         </li>;
       })}</ul>
     </section>
+    <button type="button" className="button button-secondary challenges-achievements" onClick={openAchievements}><Award size={18} /> View achievements</button>
   </section>;
 }

@@ -697,6 +697,43 @@ button.court-score-tile:hover, button.court-score-tile:active { background: #283
 .challenge-progress progress::-webkit-progress-value { border-radius: 8px; background: currentColor; }
 .challenge-progress progress::-moz-progress-bar { border-radius: 8px; background: currentColor; }
 .challenge-complete .challenge-progress progress { color: #278352; accent-color: #278352; }
+.challenges-achievements { margin-top: 14px; }
+
+.achievements-screen { width: min(100%, 760px); }
+.achievements-hero { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 16px; padding: clamp(16px, 4vw, 28px); border-radius: 23px; background: linear-gradient(124deg, #30206c, #5a3d9b); color: #fff; box-shadow: 0 9px 26px -17px #321e72b0; }
+.achievements-hero h1 { font: 700 clamp(1.9rem, 6vw, 3.6rem)/1 var(--display); letter-spacing: -.04em; }
+.achievements-hero p { margin-top: 7px; color: #f3eaff; }
+.achievements-hero-icon { display: grid; flex: none; width: clamp(46px, 12vw, 68px); aspect-ratio: 1; place-items: center; border: 1px solid #ffe8b559; border-radius: 21px; background: #ffffff19; color: #ffe3a5; transform: rotate(6deg); }
+.achievements-hero-icon svg { width: 58%; }
+.achievements-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
+.achievement-card { display: grid; align-content: start; gap: 11px; padding: 13px; border: 1px solid #ded8ef; border-radius: 18px; background: #fff; }
+.achievement-card-top { display: flex; align-items: start; justify-content: space-between; flex-wrap: wrap; gap: 5px; }
+.badge-medallion { --badge-ink: #6143a2; --badge-fill: #eadfff; --badge-rim: #b59be8; display: inline-grid; flex: none; place-items: center; width: 50px; aspect-ratio: 1; border: 2px solid var(--badge-rim); border-radius: 50%; color: var(--badge-ink); background: var(--badge-fill); box-shadow: inset 0 0 0 3px #ffffff9e; }
+.badge-first-serve { --badge-ink: #17614a; --badge-fill: #d8f6e9; --badge-rim: #87caad; }
+.badge-first-victory { --badge-ink: #825407; --badge-fill: #fff0b9; --badge-rim: #e2bf57; }
+.badge-rally-regular { --badge-ink: #235998; --badge-fill: #dff0ff; --badge-rim: #98bdea; }
+.badge-on-fire { --badge-ink: #a23e13; --badge-fill: #ffe3cc; --badge-rim: #edaa7e; }
+.badge-battle-champ { --badge-ink: #a32251; --badge-fill: #ffe3ee; --badge-rim: #e49ab4; }
+.badge-locked { --badge-ink: #59586d; --badge-fill: #efedf3; --badge-rim: #d3cfdd; }
+.badge-status { display: inline-flex; align-items: center; gap: 3px; padding: 3px 6px; border-radius: 999px; color: #55526b; background: #efedf3; font-size: .69rem; font-weight: 800; white-space: nowrap; }
+.badge-unlocked { color: #17613c; background: #dff5e8; }
+.achievement-card h2 { color: var(--blue-dark); font-size: 1rem; line-height: 1.2; }
+.achievement-card p { margin-top: 4px; color: var(--muted); font-size: .82rem; }
+.achievement-progress { display: flex; align-items: center; gap: 7px; color: #55526b; font-size: .72rem; font-weight: 800; }
+.achievement-progress progress { flex: 1; min-width: 0; height: 8px; border: 0; border-radius: 8px; background: #eae4f5; color: #7051b4; accent-color: #7051b4; }
+.achievement-progress progress::-webkit-progress-bar { border-radius: 8px; background: #eae4f5; }
+.achievement-progress progress::-webkit-progress-value { border-radius: 8px; background: currentColor; }
+.achievement-progress progress::-moz-progress-bar { border-radius: 8px; background: currentColor; }
+.achievement-shelf { margin-bottom: 16px; }
+.achievement-shelf h2, .achievement-shelf .text-link { display: inline-flex; align-items: center; gap: 5px; }
+.achievement-shelf h2 svg { color: #6845a7; }
+.achievement-shelf .section-heading { flex-wrap: wrap; gap: 4px 10px; }
+.achievement-shelf-list { display: flex; flex-wrap: wrap; column-gap: 15px; row-gap: 10px; margin: 0; padding: 0; list-style: none; }
+.achievement-shelf-list li { display: grid; justify-items: center; gap: 4px; width: 68px; color: var(--blue-dark); text-align: center; font-size: .72rem; line-height: 1.15; }
+.achievement-shelf-list .badge-medallion { width: 42px; }
+.achievement-shelf-list .badge-medallion svg { width: 21px; }
+
+@media (max-width: 570px) { .achievements-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
 @media (max-width: 420px) {
   .weekly-streak { grid-template-columns: auto minmax(0, 1fr); align-items: center; }

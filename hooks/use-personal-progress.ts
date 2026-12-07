@@ -3,7 +3,9 @@
 import { useEffect, useState } from "react";
 import type { PersonalProgress } from "@/lib/leaderboard";
 
-export function usePersonalProgress(playerId: string | undefined, scoreRevision: string) {
+export type PersonalProgressState = { value?: PersonalProgress; failed?: boolean; retry: () => void };
+
+export function usePersonalProgress(playerId: string | undefined, scoreRevision: string): PersonalProgressState {
   const [snapshot, setSnapshot] = useState<{ playerId: string; value?: PersonalProgress; failed?: boolean }>();
   const [attempt, setAttempt] = useState(0);
 
@@ -23,7 +25,7 @@ export function usePersonalProgress(playerId: string | undefined, scoreRevision:
         if (!response.ok) throw new Error("Progress unavailable");
         const value = await response.json() as PersonalProgress;
         if (request.signal.aborted) return;
-        setSnapshot({ playerId: id, value: value.me?.id === id ? value : { me: null, weekly: null } });
+        setSnapshot({ playerId: id, value: value.me?.id === id ? value : { me: null, weekly: null, achievements: null } });
         if (value.weekly) {
           const delay = Date.parse(value.weekly.resetsAt) - Date.now();
           if (delay > 0) resetTimer = window.setTimeout(refreshVisible, delay + 250);
