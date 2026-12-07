@@ -28,6 +28,7 @@ import type { BattleInvite, BattlePlayer } from "@/lib/points-battles";
 import { BattleInvitations, BattlePlayerProfile } from "./points-battles";
 import { ChallengesScreen } from "./challenges";
 import { AchievementsScreen } from "./achievements";
+import { TournamentBanner, TournamentsScreen, useTournamentFeed } from "./tournaments";
 
 const navigation = [
   { id: "home", name: "Clubhouse", mobile: "Home", icon: House },
@@ -38,9 +39,10 @@ const navigation = [
   { id: "leaderboard", name: "Leaderboard", mobile: "Ranks", icon: Trophy },
   { id: "challenges", name: "Challenges", mobile: "Challenges", icon: Target },
   { id: "achievements", name: "Achievements", mobile: "Achievements", icon: Award },
+  { id: "tournaments", name: "Tournaments", mobile: "Tournaments", icon: Trophy },
   { id: "profile", name: "My profile", mobile: "Profile", icon: UserRound },
 ] as const;
-const mobileNavigation = navigation.filter((item) => item.id !== "profile" && item.id !== "challenges" && item.id !== "achievements");
+const mobileNavigation = navigation.filter((item) => item.id !== "profile" && item.id !== "challenges" && item.id !== "achievements" && item.id !== "tournaments");
 type View = (typeof navigation)[number]["id"] | "admin";
 type ProfileIntent = { registerNext?: boolean; club?: Club; returnSessionId?: string; hostAfter?: { venue?: Venue } };
 type Overlay = { type: "host"; venue?: Venue } | { type: "court"; venue: Venue } | { type: "session"; id: string }
@@ -170,6 +172,8 @@ export function Philsa({ today }: { today: string }) {
   const scoreRevision = `${localScoreRevision}:${battles.current?.xp ?? ""}:${battles.current?.balance ?? ""}`;
   const viewingProgress = view === "home" || view === "profile" || view === "challenges" || view === "achievements";
   const progress = usePersonalProgress(viewingProgress ? player?.id : undefined, scoreRevision);
+  const tournamentSummaries = useTournamentFeed(view === "home", true)?.data?.tournaments;
+  const liveTournament = tournamentSummaries?.find(({ status }) => status === "live");
   useEffect(() => {
     if (notifiedBattles.current.playerId !== battleViewer) notifiedBattles.current = { playerId: battleViewer, ids: new Set() };
     if (!battleViewer || !incomingIds) return;
@@ -613,6 +617,8 @@ export function Philsa({ today }: { today: string }) {
         </header>
         <main id="main" className="main-content">
           {view === "home" && <>
+            {liveTournament ? <TournamentBanner tournament={liveTournament} open={() => go("tournaments")} /> : !!tournamentSummaries?.length &&
+              <button type="button" className="button button-secondary tournament-results-link" onClick={() => go("tournaments")}><Trophy size={17} /> Tournament results</button>}
             <section className="clubhouse-intro" aria-labelledby="clubhouse-title">
               <h1 id="clubhouse-title">{displayName ? `Hi, ${displayName}!` : "See you on the court!"}</h1>
               <RankingCard player={player} open={() => go("leaderboard")} challenges={() => go("challenges")} progress={progress}
@@ -667,6 +673,7 @@ export function Philsa({ today }: { today: string }) {
             progress={progress} create={() => startOnboarding()} browse={() => go("open-play")} openAchievements={() => go("achievements")} />}
           {view === "achievements" && <AchievementsScreen playerId={restriction ? undefined : player?.id} loading={playerLoading} restriction={restriction}
             progress={progress} create={() => startOnboarding()} />}
+          {view === "tournaments" && <TournamentsScreen />}
           {view === "profile" && <PlayerProfile player={player} club={clubs.find((club) => club.id === player?.club_id)} sessions={sessions}
             requestedClub={clubs.find((club) => club.id === player?.requested_club_id)} cancelClubRequest={playerData.cancelClubRequest}
             restriction={restriction} canEdit={status !== "banned"} admin={playerData.admin ? () => go("admin") : undefined}

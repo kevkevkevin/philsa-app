@@ -113,6 +113,13 @@
       "when": 1796631202308,
       "tag": "0015_weekly_challenges",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "6",
+      "when": 1796641622967,
+      "tag": "0016_tournaments",
+      "breakpoints": true
     }
   ]
 }

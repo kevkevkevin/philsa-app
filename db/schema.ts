@@ -1,4 +1,18 @@
 import { foreignKey, index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+import { sql } from "drizzle-orm";
+
+export const tournaments = sqliteTable("philsa_tournaments", {
+  id: text().primaryKey().notNull(),
+  title: text().notNull(),
+  venue: text().notNull(),
+  format: text({ enum: ["round-robin", "single-elimination"] }).notNull(),
+  status: text({ enum: ["draft", "live", "completed", "cancelled"] }).notNull(),
+  details: text().notNull(),
+  createdAt: text("created_at").notNull(),
+  startedAt: text("started_at"),
+  endedAt: text("ended_at"),
+  version: integer().notNull().default(0),
+}, (table) => [uniqueIndex("philsa_tournaments_one_live").on(table.status).where(sql`${table.status} = 'live'`)]);
 
 export const sessions = sqliteTable("play_sessions", {
   id: text().primaryKey().notNull(),

@@ -4,9 +4,11 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Check, MapPin, Pencil, Plus, ShieldCheck, Trash2, UsersRound } from "lucide-react";
 import type { AdminClub, AdminCourt, AdminPlayer } from "@/lib/moderation";
 import { Dialog } from "./ui";
+import { TournamentAdmin } from "./tournament-admin";
 
-const sections = [["players", "Players"], ["clubs", "Clubs"], ["courts", "Courts"]] as const;
+const sections = [["players", "Players"], ["clubs", "Clubs"], ["courts", "Courts"], ["tournaments", "Tournaments"]] as const;
 type Section = (typeof sections)[number][0];
+type CatalogSection = Exclude<Section, "tournaments">;
 type AdminResponse = { players?: AdminPlayer[]; clubs?: AdminClub[]; courts?: AdminCourt[]; more?: boolean };
 type Operation = { action: string; id?: string; status?: string; court?: object; archived?: boolean };
 type Confirmation = { title: string; description: string; confirm: string; data: Operation; feedback?: string };
@@ -55,7 +57,7 @@ function CourtFields({ court, pending, submit }: { court: AdminCourt | null; pen
   </form>;
 }
 
-function AdminPanel({ catalogChanged }: { catalogChanged: (catalog: Section) => void }) {
+function AdminPanel({ catalogChanged }: { catalogChanged: (catalog: CatalogSection) => void }) {
   const [section, setSection] = useState<Section>("players");
   const [search, setSearch] = useState("");
   const [offset, setOffset] = useState(0);
@@ -67,6 +69,7 @@ function AdminPanel({ catalogChanged }: { catalogChanged: (catalog: Section) => 
   const [edit, setEdit] = useState<AdminCourt | null>();
 
   const load = useCallback(async (signal?: AbortSignal) => {
+    if (section === "tournaments") return;
     setError("");
     try {
       const params = new URLSearchParams({ section, q: search, offset: String(offset) });
@@ -84,6 +87,7 @@ function AdminPanel({ catalogChanged }: { catalogChanged: (catalog: Section) => 
   }, [load]);
 
   async function mutate(operation: Operation, status: string) {
+    if (section === "tournaments") return;
     setPending(true);
     setError("");
     setFeedback("");
@@ -109,11 +113,12 @@ function AdminPanel({ catalogChanged }: { catalogChanged: (catalog: Section) => 
     setSearch(query);
   }
 
-  return <>
-    <div className="tabs" role="group" aria-label="Admin sections">
+  const tabs = <div className="tabs" role="group" aria-label="Admin sections">
       {sections.map(([id, name]) => <button key={id} className="tab" type="button" aria-pressed={section === id} disabled={pending}
         onClick={() => { if (section !== id) { setData(undefined); setSearch(""); setOffset(0); setSection(id); setFeedback(""); } }}>{name}</button>)}
-    </div>
+    </div>;
+  if (section === "tournaments") return <>{tabs}<TournamentAdmin /></>;
+  return <>{tabs}
     <div className="admin-toolbar">
       {section === "courts" ? <button type="button" className="button button-primary" onClick={() => setEdit(null)}><Plus size={17} /> Add court</button>
         : <form key={section} className="admin-search" onSubmit={searchFor}>
@@ -184,7 +189,7 @@ function AdminPanel({ catalogChanged }: { catalogChanged: (catalog: Section) => 
   </>;
 }
 
-export function AdminDashboard({ allowed, loading, profile, catalogChanged }: { allowed: boolean; loading: boolean; profile: () => void; catalogChanged: (catalog: Section) => void }) {
+export function AdminDashboard({ allowed, loading, profile, catalogChanged }: { allowed: boolean; loading: boolean; profile: () => void; catalogChanged: (catalog: CatalogSection) => void }) {
   return <section className="screen admin-screen">
     <header className="screen-heading"><div><p className="section-kicker"><ShieldCheck size={17} /> PHILSA</p><h1>Administration</h1></div></header>
     {loading ? <p role="status">Checking admin access…</p> : allowed ? <AdminPanel catalogChanged={catalogChanged} /> :

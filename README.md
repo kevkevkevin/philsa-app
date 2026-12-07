@@ -25,6 +25,7 @@ node --import ./scripts/sites-env.mjs ./node_modules/wrangler/bin/wrangler.js d1
 node --import ./scripts/sites-env.mjs ./node_modules/wrangler/bin/wrangler.js d1 execute DB --local --config dist/server/wrangler.json --persist-to .wrangler/state --file drizzle/0013_xp_and_points_battles.sql
 node --import ./scripts/sites-env.mjs ./node_modules/wrangler/bin/wrangler.js d1 execute DB --local --config dist/server/wrangler.json --persist-to .wrangler/state --file drizzle/0014_admin_deletions.sql
 node --import ./scripts/sites-env.mjs ./node_modules/wrangler/bin/wrangler.js d1 execute DB --local --config dist/server/wrangler.json --persist-to .wrangler/state --file drizzle/0015_weekly_challenges.sql
+node --import ./scripts/sites-env.mjs ./node_modules/wrangler/bin/wrangler.js d1 execute DB --local --config dist/server/wrangler.json --persist-to .wrangler/state --file drizzle/0016_tournaments.sql
 npm run dev
 ```
 
@@ -53,6 +54,8 @@ Open-play details show the host and joined players. Hosts list a price per playe
 Players can open **Challenges** from their profile or Clubhouse. First Dink awards 20 XP for completing one hosted game during the week. Triple Rally awards 30 XP for completing three, and Court Hopper awards 40 XP for completing games at two different Open Plays. Rewards are automatic and calculated from completed hosted games. Weeks start Sunday at 12:00 a.m. Riyadh time. Completing a game in consecutive weeks extends the weekly streak. Earlier games count when a verified completion date is available.
 
 The profile shows unlocked achievement badges. Open **Achievements** from the profile or Challenges to see every badge and its progress. Badges unlock automatically from verified hosted games, ranked wins, the player’s longest weekly streak, a full set of weekly challenges completed in one week, and confirmed Points Battle wins. Existing verified results count.
+
+In **Administration → Tournaments**, admins can create doubles drafts with 2 to 16 pairs and activate one event at a time. Round robin schedules each pair against every other pair. Single elimination uses roster order for seeding, assigns byes, and advances winners after each confirmed score. Games are to 11, 15, or 21 and must be won by two. While a tournament is live, the Home banner links to its public match board. Both the public page and final archive show players’ club labels, match scores, and play time. Pair totals use finalized matches. Round robin ties are ranked by wins, point difference, then points scored, with exact ties sharing a place.
 
 To invite someone to a Points Battle, open their profile from the Joined players list in an Open Play you both joined. Pick the other two doubles players and a stake of 5, 10, or 20 Battle Points per player. Each invited player gets an in-app notification. All four players must accept within two hours. A player's stake is held when they accept. Hosts see fully accepted lineups in **Manage Points Battles**. Once the players are checked in and available, the host picks a free court and taps **Start Points Battle** for a game to 11, or uses the match setup form to customize the scoring target and first server. Each player’s open app goes to that live court when the match starts. Players can also reach the court from their battle inbox. The court shows a red **POINTS BATTLE** banner for everyone watching.
 

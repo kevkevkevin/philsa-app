@@ -1,0 +1,147 @@
+"use client";
+
+import { useEffect, useState, type ReactNode } from "react";
+import { ArrowRight, Flame, MapPin, Trophy, UsersRound } from "lucide-react";
+import { displayDate, jeddahTime } from "@/lib/play";
+import { durationLabel, matchSeconds, pairStats, tournamentFormats, tournamentWinners,
+  type Tournament, type TournamentFeed, type TournamentMatch, type TournamentSummary, type TournamentTeam } from "@/lib/tournaments";
+
+export async function tournamentRequest<T>(path: string, signal?: AbortSignal, body?: object) {
+  const response = await fetch(path, body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }
+    : { cache: "no-store", signal });
+  const data = await response.json().catch(() => null) as (T & { error?: string }) | null;
+  if (!response.ok || !data) throw new Error(data?.error || "The tournament couldn’t be loaded.");
+  return data;
+}
+
+export function useTournamentFeed(enabled: boolean, summaryOnly = false, id?: string) {
+  const [result, setResult] = useState<{ key: string; data?: TournamentFeed; error?: string }>();
+  const key = summaryOnly ? "summary" : id ?? "all";
+  useEffect(() => {
+    if (!enabled) return;
+    let request: AbortController | undefined;
+    async function load() {
+      if (document.hidden) return;
+      request?.abort();
+      const controller = new AbortController();
+      request = controller;
+      const query = summaryOnly ? "?summary" : id ? `?id=${encodeURIComponent(id)}` : "";
+      try {
+        const data = await tournamentRequest<TournamentFeed>(`/api/tournaments${query}`, controller.signal);
+        if (!controller.signal.aborted) setResult({ key, data });
+      } catch (error) {
+        if (!controller.signal.aborted) setResult((previous) => ({ key, data: previous?.key === key ? previous.data : undefined,
+          error: error instanceof Error ? error.message : "The tournament couldn’t be loaded." }));
+      }
+    }
+    void load();
+    const timer = window.setInterval(load, summaryOnly ? 10000 : 3500);
+    document.addEventListener("visibilitychange", load);
+    return () => { request?.abort(); window.clearInterval(timer); document.removeEventListener("visibilitychange", load); };
+  }, [enabled, id, key, summaryOnly]);
+  return result?.key === key ? result : undefined;
+}
+
+export function TournamentBanner({ tournament, open }: { tournament: TournamentSummary; open: () => void }) {
+  return <button className="tournament-banner" type="button" onClick={open}>
+    <span className="tournament-flame" aria-hidden="true"><Flame size={30} fill="currentColor" /></span>
+    <span><span className="tournament-banner-label">ONGOING TOURNAMENT</span><strong>{tournament.title}</strong></span>
+    <ArrowRight size={22} aria-hidden="true" />
+  </button>;
+}
+
+function Pair({ team, fallback }: { team?: TournamentTeam; fallback?: string }) {
+  return <div className="tournament-pair">
+    <strong>{team?.name ?? fallback ?? "Waiting for a pair"}</strong>
+    {team?.players.map((player) => <div className="tournament-player" key={player.name}><span>{player.name}</span>{player.club && <small>{player.club}</small>}</div>)}
+  </div>;
+}
+
+function MatchCard({ match, teams, now, action }: {
+  match: TournamentMatch; teams: TournamentTeam[]; now: number; action?: ReactNode;
+}) {
+  const played = match.status === "live" || match.status === "final";
+  const time = durationLabel(matchSeconds(match, now));
+  return <article className={`tournament-match tournament-match-${match.status}`} aria-label={`Match ${match.id}`}>
+    <div className="tournament-match-header"><strong>Match {match.id}</strong>
+      <span className="tournament-match-status">{match.status === "live" ? "Live" : match.status === "final" ? "Final" : match.status === "bye" ? "Bye" : "Upcoming"}</span></div>
+    {match.teams.map((id, index) => <div className={`tournament-match-side${id !== null && id === match.winner ? " tournament-match-winner" : ""}`} key={index}>
+      <Pair team={teams.find((team) => team.id === id)} fallback={match.status === "bye" ? "No opponent" : match.from ? `Winner of match ${match.from[index]}` : undefined} />
+      {played && <strong className="tournament-score">{match.score[index]}</strong>}
+    </div>)}
+    {match.startedAt && <p className="tournament-match-time">
+      {match.court} · <time dateTime={match.startedAt}>{jeddahTime(match.startedAt)}</time>
+      {match.finishedAt && <> to <time dateTime={match.finishedAt}>{jeddahTime(match.finishedAt)}</time></>} · {time} {match.finishedAt ? "played" : "elapsed"}
+    </p>}
+    {action}
+  </article>;
+}
+
+export function TournamentBoard({ tournament, onMatch }: { tournament: Tournament; onMatch?: (match: TournamentMatch) => void }) {
+  const publicLive = tournament.status === "live" && !onMatch;
+  const [tab, setTab] = useState<"live" | "bracket" | "stats">(publicLive ? "live" : "bracket");
+  const activeTab = tab === "live" && !publicLive ? "bracket" : tab;
+  const [now, setNow] = useState(() => Date.now());
+  const liveMatches = tournament.status === "live" ? tournament.matches.filter(({ status }) => status === "live") : [];
+  const hasLiveMatch = liveMatches.length > 0;
+  useEffect(() => {
+    if (!hasLiveMatch) return;
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [hasLiveMatch]);
+  const rounds = Array.from(new Set(tournament.matches.map(({ round }) => round)));
+  const winners = tournamentWinners(tournament);
+  const stats = pairStats(tournament);
+  const elimination = tournament.format === "single-elimination";
+  const live = tournament.status === "live";
+
+  return <div className="tournament-board">
+    {winners.length > 0 && <section className="tournament-champion" aria-label="Tournament winners"><Trophy size={32} aria-hidden="true" />
+      <div><h2>{winners.length === 1 ? "Tournament champions" : "Joint champions"}</h2>{winners.map((team) => <Pair key={team.id} team={team} />)}</div></section>}
+    <div className="tabs" role="group" aria-label="Tournament view">
+      {publicLive && <button className="tab" type="button" aria-pressed={activeTab === "live"} onClick={() => setTab("live")}>Live scores</button>}
+      <button className="tab" type="button" aria-pressed={activeTab === "bracket"} onClick={() => setTab("bracket")}>{elimination ? "Bracket" : "Match schedule"}</button>
+      <button className="tab" type="button" aria-pressed={activeTab === "stats"} onClick={() => setTab("stats")}>{elimination ? "Pair stats" : "Standings"}</button>
+    </div>
+    {activeTab === "live" ? liveMatches.length ? <div className="tournament-matches" aria-label="Live tournament matches">
+      {liveMatches.map((match) => <MatchCard key={match.id} match={match} teams={tournament.teams} now={now} />)}
+    </div> : <p className="profile-empty" role="status">Live scores will appear when a match starts.</p>
+    : activeTab === "bracket" ? <div className={`tournament-rounds${elimination ? " tournament-elimination" : ""}`}>
+      {rounds.map((round) => <section className="tournament-round" aria-label={`Round ${round}`} key={round}>
+        <h3>{elimination && round === rounds.length ? "Final" : elimination && round === rounds.length - 1 ? "Semifinals" : `Round ${round}`}</h3>
+        <div className="tournament-matches">{tournament.matches.filter((match) => match.round === round).map((match) => <MatchCard key={match.id} match={match} teams={tournament.teams}
+          now={tournament.status === "cancelled" && tournament.endedAt ? Date.parse(tournament.endedAt) : now} action={onMatch && live && (match.status === "live" || (match.status === "waiting" && match.teams.every((team) => team !== null))) &&
+            <button type="button" className="button button-secondary" onClick={() => onMatch(match)}>{match.status === "live" ? "Keep score" : "Start match"}<span className="sr-only"> {match.id}</span></button>} />)}</div>
+      </section>)}
+    </div> : <div className="tournament-table-panel">
+      <p className="profile-empty">{elimination ? "Totals from finished matches." : "Standings use wins, then point difference, then points scored. Exact ties share a place."}</p>
+      <div className="tournament-table-scroll"><table className="tournament-table">
+        <thead><tr><th scope="col">Pair</th><th scope="col">Wins</th><th scope="col">Losses</th><th scope="col">For</th><th scope="col">Against</th><th scope="col">Diff</th><th scope="col">Time</th></tr></thead>
+        <tbody>{stats.map(({ team, wins, losses, scored, allowed, seconds }) => <tr key={team.id}><th scope="row"><Pair team={team} /></th>
+          <td>{wins}</td><td>{losses}</td><td>{scored}</td><td>{allowed}</td><td>{scored - allowed}</td><td>{durationLabel(seconds)}</td></tr>)}</tbody>
+      </table></div>
+    </div>}
+  </div>;
+}
+
+export function TournamentsScreen() {
+  const [id, setId] = useState<string>();
+  const feed = useTournamentFeed(true, false, id);
+  const event = feed?.data?.tournament;
+  const archive = feed?.data?.tournaments ?? [];
+  return <section className="screen tournaments-screen">
+    <header className="screen-heading"><div><h1>Tournaments</h1></div></header>
+    {feed?.error && <p className="load-error" role="status">{feed.error}</p>}
+    {!feed && <p role="status">Loading tournaments…</p>}
+    {feed?.data && !event && <div className="empty"><Trophy size={27} /><p>Tournaments will appear here when they go live.</p></div>}
+    {archive.length > 1 && <label className="tournament-picker">Tournament<select value={event?.id ?? id ?? ""} onChange={(change) => setId(change.target.value)}>
+      {archive.map((item) => <option key={item.id} value={item.id}>{item.title}{item.status === "live" ? " · Live" : " · Results"}</option>)}
+    </select></label>}
+    {event && <>
+      <header className="tournament-heading"><div><span className="tournament-match-status">{event.status === "live" ? "Live tournament" : "Final results"}</span>
+        <h2>{event.title}</h2><p><MapPin size={16} /> {event.venue}{event.startedAt ? ` · ${displayDate(event.startedAt)}` : ""}</p>
+      </div><p><UsersRound size={17} /> {tournamentFormats[event.format]} · {event.teams.length} pairs · to {event.target}</p></header>
+      <TournamentBoard key={event.id} tournament={event} />
+    </>}
+  </section>;
+}
