@@ -109,6 +109,12 @@ export const guestProfiles = sqliteTable("philsa_guest_profiles", {
 }, (table) => [index("philsa_guest_profiles_club_idx").on(table.clubId),
   index("philsa_guest_profiles_club_requests_idx").on(table.requestedClubId, table.clubRequestStatus, table.clubRequestedAt)]);
 
+export const playerPhotos = sqliteTable("philsa_player_photos", {
+  playerId: text("player_id").primaryKey().notNull().references(() => guestProfiles.id, { onDelete: "cascade" }),
+  revision: text().notNull(),
+  jpeg: text().notNull(),
+});
+
 export const accounts = sqliteTable("philsa_accounts", {
   authSubject: text("auth_subject").primaryKey().notNull(),
   playerKey: text("player_key").notNull().unique(),

@@ -22,6 +22,7 @@ export type RankedPlayer = {
   id: string;
   name: string;
   avatar: PlayerAvatar;
+  photoUrl?: string | null;
   skill: PlayerSkill;
   wins: number;
   losses: number;

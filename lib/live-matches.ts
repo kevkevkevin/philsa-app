@@ -16,6 +16,7 @@ export type LiveMatch = {
   ended: boolean;
   ranked?: boolean;
   avatars?: (string | null)[];
+  photoUrls?: (string | null)[];
   lastChange?: "rally" | "manual-score";
   battle?: BattleCourt;
 };

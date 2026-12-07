@@ -53,7 +53,7 @@ function Roster({ roster, changing, checkIn, heading }: {
       const level = skillLevels.find((option) => option.value === player.skill);
       return <li key={player.id}>
         <div className="host-player">
-          <PlayerPortrait avatar={player.avatar} name={player.name} size={34} />
+          <PlayerPortrait avatar={player.avatar} photoUrl={player.photoUrl} name={player.name} size={34} />
           <div><strong>{player.label}</strong>
             <small>{level ? `${level.value}.0 ${level.name}` : "Unrated"}{player.category ? ` · ${matchCategoryLabels[player.category]}` : ""}</small></div>
         </div>
@@ -93,7 +93,7 @@ function ReadyBattleCard({ battle, players, courts, starting, start, showRoster 
     <div className="battle-teams">{[0, 1].map((team) => <div key={team}>
       <strong>Team {team === 0 ? "A" : "B"}</strong>
       {players.slice(team * 2, team * 2 + 2).map((player) => <span key={player.id}>
-        <PlayerPortrait avatar={player.avatar} name={player.name} size={24} />{player.label}</span>)}
+        <PlayerPortrait avatar={player.avatar} photoUrl={player.photoUrl} name={player.name} size={24} />{player.label}</span>)}
     </div>)}</div>
     {missing.length > 0 && <p className="profile-empty">Check in {missing.map((player) => player.label).join(", ")} before starting. <button className="text-link" type="button" onClick={showRoster}>Go to check-in</button></p>}
     {playing.length > 0 && <p className="profile-empty">Still on court · {playing.map((player) => player.label).join(", ")}</p>}
@@ -182,7 +182,7 @@ function MatchBuilder({ data, selectedCourt, selectCourt, heading, pending, star
         </div> : ready && <>
           <div className="field-pair host-lineup-preview">
             {[0, 1].map((team) => <div key={team}><strong>Team {team === 0 ? "A" : "B"}</strong>
-              {lineup.slice(team * 2, team * 2 + 2).map((player) => <span key={player.id}><PlayerPortrait avatar={player.avatar} name={player.name} size={24} />{player.label}
+              {lineup.slice(team * 2, team * 2 + 2).map((player) => <span key={player.id}><PlayerPortrait avatar={player.avatar} photoUrl={player.photoUrl} name={player.name} size={24} />{player.label}
                 <small>{player.skill ? `${player.skill}.0` : "Unrated"} · {player.games} {player.games === 1 ? "game" : "games"}</small></span>)}</div>)}
           </div>
           <p className="profile-empty">{battleId ? "All four players accepted this lineup and stake." : "Players with fewer games go first. Ratings help balance the teams."}</p>

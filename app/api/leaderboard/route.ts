@@ -3,12 +3,13 @@ import { getDatabase } from "@/db/runtime";
 import { divisions, pointsPerGame, pointsPerOpenPlay, startingPoints, type Division, type PersonalProgress, type PersonalRank, type RankedPlayer } from "@/lib/leaderboard";
 import { battleBalance } from "@/lib/battle-storage";
 import { playerXp, readPlayProgress } from "@/lib/challenge-storage";
+import { playerPhotoColumn } from "@/lib/player-photo";
 
 export const dynamic = "force-dynamic";
 const headers = { "Cache-Control": "no-store" };
 const pageSize = 25;
 const scoreTotals = `
-  SELECT p.id, p.display_name AS name, p.avatar, p.skill_level AS skill,
+  SELECT p.id, p.display_name AS name, p.avatar, ${playerPhotoColumn("p.id")} AS photoUrl, p.skill_level AS skill,
     p.player_key, '' AS linked_at,
     count(CASE r.won WHEN 1 THEN 1 END) AS wins,
     count(CASE r.won WHEN 0 THEN 1 END) AS losses,
@@ -18,14 +19,14 @@ const scoreTotals = `
   WHERE coalesce(a.moderation_status, 'approved') <> 'banned'
   GROUP BY p.id
   UNION ALL
-  SELECT p.id, p.display_name AS name, p.avatar, p.skill_level AS skill, p.player_key, p.updated_at AS linked_at,
+  SELECT p.id, p.display_name AS name, p.avatar, NULL AS photoUrl, p.skill_level AS skill, p.player_key, p.updated_at AS linked_at,
     0 AS wins, 0 AS losses,
     coalesce((SELECT sum(j.join_points) FROM play_registrations j WHERE j.linked_profile_id = p.id), 0) AS openPlayPoints
   FROM philsa_linked_profiles p
   LEFT JOIN philsa_accounts a ON a.player_key = p.player_key
   WHERE coalesce(a.moderation_status, 'approved') <> 'banned'
 `;
-const scoreColumns = "id, name, avatar, skill, wins, losses, openPlayPoints";
+const scoreColumns = "id, name, avatar, photoUrl, skill, wins, losses, openPlayPoints";
 
 type Totals = Omit<RankedPlayer, "points">;
 

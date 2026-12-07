@@ -6,6 +6,7 @@ import { isAppJson, uuidPattern } from "@/lib/guest";
 import { sessionPlayer } from "@/lib/account";
 import { liveWindow } from "@/lib/live-matches";
 import { pointsPerOpenPlay } from "@/lib/leaderboard";
+import { playerPhotoColumn } from "@/lib/player-photo";
 import type { PlayerAvatar, PlayerSkill } from "@/lib/players";
 import { playerStatusMessage } from "@/lib/moderation";
 
@@ -17,7 +18,7 @@ type PlayRow = {
   id: string; owner: string; title: string; venue: string; court: string; courts_json: string;
   map_url: string; starts_at: string; ended_at: string | null; duration: number; capacity: number;
   level: Level; notes: string; host: string; price_halalas: number | null; player: string | null; name: string | null;
-  avatar: PlayerAvatar | null; join_points: number | null;
+  avatar: PlayerAvatar | null; photoUrl: string | null; join_points: number | null;
   profile_id: string | null; username: string | null; skill_level: PlayerSkill | null; play_reward: number; has_recap: number;
 };
 
@@ -34,6 +35,7 @@ async function listSessions(db: Database, key: string) {
       )) AS has_recap FROM play_sessions p CROSS JOIN player_key viewer
     )
     SELECT s.*, r.player, r.name, r.join_points, coalesce(linked.avatar, guest.avatar) AS avatar, guest.username, guest.skill_level,
+      CASE WHEN linked.id IS NULL AND coalesce(a.moderation_status, 'approved') <> 'banned' THEN ${playerPhotoColumn("guest.id")} END AS photoUrl,
       CASE WHEN a.player_key IS NOT NULL AND a.moderation_status <> 'banned' AND r.linked_profile_id IS NULL THEN guest.id END AS profile_id,
       EXISTS (SELECT 1 FROM philsa_open_play_rewards bonus WHERE bonus.player_id = guest.id AND bonus.session_id = s.id) AS play_reward
     FROM (SELECT * FROM recapped p
@@ -62,7 +64,7 @@ async function listSessions(db: Database, key: string) {
     }
     if (row.name) {
       session.players.push(row.name);
-      session.roster?.push({ name: row.name, avatar: row.avatar ?? undefined, host: row.player === row.owner, profileId: row.profile_id ?? undefined,
+      session.roster?.push({ name: row.name, avatar: row.avatar ?? undefined, photoUrl: row.photoUrl, host: row.player === row.owner, profileId: row.profile_id ?? undefined,
         username: row.profile_id ? row.username ?? undefined : undefined, skill: row.profile_id ? row.skill_level ?? undefined : undefined });
     }
     if (row.player === key) {

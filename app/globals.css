@@ -401,6 +401,12 @@ textarea { resize: vertical; }
 .avatar-picker button[aria-pressed="true"] { border-color: var(--blue); background: #dbeafe; }
 .avatar-picker button:hover { background: #deecff; }
 .avatar-picker img { max-width: 100%; height: auto; aspect-ratio: 1; }
+.profile-photo-editor { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 12px; padding: 13px; border-radius: 18px; background: #f3f7ff; }
+.profile-photo-editor > .player-portrait { border: 3px solid #fff; }
+.profile-photo-editor h3 { font: 700 1.17rem/1.2 var(--display); }
+.profile-photo-editor p { margin-top: 5px; color: var(--muted); font-size: .8rem; }
+.profile-photo-editor .button-row { margin-top: 9px; }
+.profile-photo-editor .text-link { padding-inline: 6px; }
 .skill-options { display: grid; gap: 5px; }
 .skill-options label { display: grid; position: relative; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 9px; min-height: 49px; padding: 5px 9px; border: 1px solid #e5e8f5; border-radius: 11px; background: #fff; cursor: pointer; }
 .skill-options input { position: absolute; width: 1px; min-height: 1px; height: 1px; padding: 0; margin: 0; opacity: 0; }

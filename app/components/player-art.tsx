@@ -1,14 +1,18 @@
 import { avatarPortrait } from "@/lib/players";
 
-export function PlayerPortrait({ avatar, name, size = 48, className = "" }: {
+export function PlayerPortrait({ avatar, photoUrl, name, size = 48, className = "" }: {
   avatar?: string | null;
+  photoUrl?: string | null;
   name?: string;
   size?: number;
   className?: string;
 }) {
   const [, , art] = avatarPortrait(avatar, name);
-  return <img className={`player-portrait ${className}`} src={`/images/avatars/${art}.svg`}
-    width={size} height={size} alt="" />;
+  const fallback = `/images/avatars/${art}.svg`;
+  return <img className={`player-portrait ${className}`} src={photoUrl || fallback}
+    width={size} height={size} alt="" onError={photoUrl ? ({ currentTarget: image }) => {
+      if (image.getAttribute("src") !== fallback) image.src = fallback;
+    } : undefined} />;
 }
 
 export function Pickleball({ size = 40, className = "" }: { size?: number; className?: string }) {

@@ -547,7 +547,7 @@ export function Philsa({ today }: { today: string }) {
   const openSessions = sessions.filter((session) => !session.endedAt);
   const activeSession = overlay?.type === "session" || overlay?.type === "battle-player" ? sessions.find((session) => session.id === overlay.id) : undefined;
   const battleRoster = (activeSession?.roster ?? []).flatMap<BattlePlayer>((entry) => entry.profileId
-    ? [{ id: entry.profileId, name: entry.name, avatar: entry.avatar, username: entry.username, skill: entry.skill }] : []);
+    ? [{ id: entry.profileId, name: entry.name, avatar: entry.avatar, photoUrl: entry.photoUrl, username: entry.username, skill: entry.skill }] : []);
   const battleOpponent = overlay?.type === "battle-player" ? battleRoster.find((entry) => entry.id === overlay.playerId) : undefined;
   const activeClub = overlay?.type === "club-profile" ? clubs.find((club) => club.id === overlay.id) : undefined;
   const matchSession = matchSelection ? sessions.find((session) => session.id === matchSelection.sessionId) : undefined;
@@ -589,7 +589,7 @@ export function Philsa({ today }: { today: string }) {
               <Bell size={19} />{battles.incoming.length > 0 && <span className="battle-bell-count" aria-hidden="true">{battles.incoming.length}</span>}
             </button>}
             <button className="profile-button" type="button" aria-label="Player profile" onClick={() => go("profile")}>
-              {player || name ? <PlayerPortrait avatar={player?.avatar} name={displayName} size={38} /> : <UserRound size={20} />}
+              {player || name ? <PlayerPortrait avatar={player?.avatar} photoUrl={player?.photoUrl} name={displayName} size={38} /> : <UserRound size={20} />}
             </button>
           </div>
         </header>
@@ -723,7 +723,11 @@ export function Philsa({ today }: { today: string }) {
         <Onboarding name={authEnabled ? "" : name} clubs={clubs} initialClub={overlay.club?.id} signedIn={signedIn} save={saveProfile} skip={close} />
       </Dialog>}
       {overlay?.type === "edit-profile" && player && <Dialog key="edit-profile" title="Edit profile" onClose={close}>
-        <ProfileEditor player={player} clubs={clubs} save={saveProfile} />
+        <ProfileEditor player={player} clubs={clubs} save={saveProfile} changePhoto={async (image) => {
+          await playerData.setPlayerPhoto(player.id, image);
+          void refresh();
+          void battles.refresh();
+        }} />
       </Dialog>}
       {overlay?.type === "guest-name" && <Dialog key="guest-name" title="Edit guest name" onClose={close}>
         <form className="dialog-stack" onSubmit={(event) => {

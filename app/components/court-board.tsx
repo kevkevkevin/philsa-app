@@ -26,7 +26,7 @@ export function CourtFace({ match, compact = false, rally }: {
         return <div key={side} className={`court-seat${serving ? " court-seat-serving" : ""}`}>
           <span className="court-seat-side">{side}</span>
           <div className="court-seat-avatar">
-            <PlayerPortrait avatar={match.avatars?.[player]} name={name} size={compact ? 32 : 54} />
+            <PlayerPortrait avatar={match.avatars?.[player]} photoUrl={match.photoUrls?.[player]} name={name} size={compact ? 32 : 54} />
             {serving && <span className="court-serve-ball" title="Serving"><Pickleball size={compact ? 16 : 22} /></span>}
           </div>
           <strong title={name}>{name}</strong>

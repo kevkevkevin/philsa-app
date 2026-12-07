@@ -21,7 +21,7 @@ type PracticeMatch = {
 const practiceKey = "philsa.practice.v1";
 const savedResultsKey = "philsa.saved-results.v1";
 
-function CourtDiagram({ setup, state, avatars }: { setup: DoublesSetup; state: DoublesState; avatars?: LiveMatch["avatars"] }) {
+function CourtDiagram({ setup, state, avatars, photoUrls }: Pick<LiveMatch, "setup" | "state" | "avatars" | "photoUrls">) {
   const { lanes, receiver } = positions(setup, state);
   return <div className="court-visual">
     <div className="court-teams"><span><i /> Team A</span><span><i /> Team B</span></div>
@@ -34,7 +34,7 @@ function CourtDiagram({ setup, state, avatars }: { setup: DoublesSetup; state: D
           aria-label={`Team ${team === 0 ? "A" : "B"} ${side} court`}>
           <span className="court-lane-label" aria-hidden="true">{side} court</span>
           <div className="court-player">
-            <PlayerPortrait className="court-avatar" avatar={avatars?.[player]} name={name} size={42} />
+            <PlayerPortrait className="court-avatar" avatar={avatars?.[player]} photoUrl={photoUrls?.[player]} name={name} size={42} />
             <strong title={name}>{name}</strong>
           </div>
           <span className={`court-role ${role?.toLowerCase() ?? ""}`} aria-hidden={!role}>
@@ -172,7 +172,7 @@ export function ScorePanel({ match, venue, court, editable, canManage = editable
   return <div className="live-score-panel">
     {shared ? <CourtFace match={match} rally={scoreEditable && stage === "Live" && !pending ? rally : undefined} /> : <div className="match-board">
       <div className="board-heading"><span className="mini-icon"><MapPin size={20} /></span><div><h2>{court}</h2><p>{venue}</p></div></div>
-      <CourtDiagram setup={setup} state={state} avatars={match.avatars} />
+      <CourtDiagram setup={setup} state={state} avatars={match.avatars} photoUrls={match.photoUrls} />
     </div>}
     <div className="form-panel score-panel">
       <div className="live-score-call" aria-live="polite">

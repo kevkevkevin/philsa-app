@@ -83,7 +83,7 @@ export function ClubMembership({ club, changed }: { club: Club; changed: () => v
     {requests && !requests.length && <p>No pending requests.</p>}
     {!!requests?.length && <ul className="club-people-list">
       {requests.map((person) => <li key={person.id}>
-        <div className="club-person"><PlayerPortrait avatar={person.avatar} name={person.display_name} size={36} />
+        <div className="club-person"><PlayerPortrait avatar={person.avatar} photoUrl={person.photoUrl} name={person.display_name} size={36} />
           <div><strong>{person.display_name}</strong><small>@{person.username}</small></div></div>
         <div className="button-row">
           <button type="button" className="button button-soft" disabled={saving || club.status !== "approved"} onClick={() => void review(person, "approve")}>

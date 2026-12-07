@@ -8,7 +8,7 @@ import { PlayerPortrait } from "./player-art";
 
 function ClubPerson({ person }: { person: ClubMember }) {
   return <div className="club-person">
-    <PlayerPortrait avatar={person.avatar} name={person.display_name} size={38} />
+    <PlayerPortrait avatar={person.avatar} photoUrl={person.photoUrl} name={person.display_name} size={38} />
     <div><strong>{person.display_name}</strong><small>@{person.username}</small></div>
   </div>;
 }

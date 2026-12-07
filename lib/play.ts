@@ -20,7 +20,7 @@ export type Session = {
   notes: string;
   host: string;
   players: string[];
-  roster?: { name: string; avatar?: PlayerAvatar; host: boolean; profileId?: string; username?: string; skill?: PlayerSkill }[];
+  roster?: { name: string; avatar?: PlayerAvatar; photoUrl?: string | null; host: boolean; profileId?: string; username?: string; skill?: PlayerSkill }[];
   myJoinPoints?: number;
   joined: boolean;
   owned: boolean;

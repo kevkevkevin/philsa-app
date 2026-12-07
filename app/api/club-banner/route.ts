@@ -2,6 +2,7 @@ import { sessionPlayer } from "@/lib/account";
 import { getBannerStorage, getDatabase } from "@/db/runtime";
 import { bannerMimeTypes, bannerUploadLimit, clubBannerUrl } from "@/lib/club-banners";
 import { isAppOrigin, uuidPattern } from "@/lib/guest";
+import { readImage } from "@/lib/image-upload";
 
 export const dynamic = "force-dynamic";
 const fail = (error: string, status: number) => Response.json({ error }, { status, headers: { "Cache-Control": "no-store" } });
@@ -14,24 +15,6 @@ function imageSignature(bytes: Uint8Array, type: BannerType) {
   if (type === "image/png") return [137, 80, 78, 71, 13, 10, 26, 10].every((byte, index) => bytes[index] === byte);
   const decoder = new TextDecoder();
   return decoder.decode(bytes.slice(0, 4)) === "RIFF" && decoder.decode(bytes.slice(8, 12)) === "WEBP";
-}
-
-async function readImage(request: Request) {
-  if (!request.body || Number(request.headers.get("Content-Length")) > bannerUploadLimit) return null;
-  const chunks: Uint8Array[] = [];
-  const reader = request.body.getReader();
-  let length = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    length += value.byteLength;
-    if (length > bannerUploadLimit) { await reader.cancel(); return null; }
-    chunks.push(value);
-  }
-  const bytes = new Uint8Array(length);
-  let offset = 0;
-  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
-  return bytes;
 }
 
 export async function GET(request: Request) {
@@ -71,7 +54,7 @@ export async function POST(request: Request) {
     const row = await DB.prepare("SELECT banner_key FROM philsa_guest_clubs WHERE id = ? AND created_by = ?")
       .bind(id, owner).first<{ banner_key: string | null }>();
     if (!row) return fail("Only the club owner can upload its banner.", 403);
-    const bytes = await readImage(request);
+    const bytes = await readImage(request, bannerUploadLimit);
     if (!bytes) return fail("Choose an image smaller than 4 MB.", 413);
     if (!imageSignature(bytes, type)) return fail("This file doesn’t match the selected image format.", 415);
     const key = `club-banners/${id}/${crypto.randomUUID()}.${extensions[type]}`;

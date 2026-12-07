@@ -56,7 +56,7 @@ export function SessionCard({ session, open, index }: { session: Session; open: 
       <div className="session-bottom">
         <div className="availability">
           <div className="avatar-stack" aria-hidden="true">{session.players.slice(0, 3).map((player, i) =>
-            <PlayerPortrait key={i} className="avatar" name={player} avatar={session.roster?.[i]?.avatar} size={27} />)}</div>
+            <PlayerPortrait key={i} className="avatar" name={player} avatar={session.roster?.[i]?.avatar} photoUrl={session.roster?.[i]?.photoUrl} size={27} />)}</div>
           <span className={spots > 0 && !session.endedAt ? "spots-text" : ""}>{session.endedAt ? "Ended" : session.owned ? "Hosting" : session.joined ? "You’re in" : spots > 0 ? `${spots} spot${spots === 1 ? "" : "s"} left` : "Full"}</span>
         </div>
         <div className="session-card-actions">
@@ -235,8 +235,8 @@ export function SessionDetails({ session, player, profileLoading, needsAccount, 
         <h3 id="joined-players"><UsersRound size={18} /> Joined players <small>{roster.length}/{session.capacity}</small></h3>
         {roster.length ? <ul>{roster.map((entry, index) => <li key={index}>
           {entry.profileId ? <button className="roster-profile-link" type="button" onClick={() => { if (entry.profileId) openPlayer(entry.profileId); }}>
-            <PlayerPortrait avatar={entry.avatar} name={entry.name} size={34} /><strong>{entry.name}</strong><span className="sr-only"> profile</span>
-          </button> : <><PlayerPortrait avatar={entry.avatar} name={entry.name} size={34} /><strong>{entry.name}</strong></>}
+            <PlayerPortrait avatar={entry.avatar} photoUrl={entry.photoUrl} name={entry.name} size={34} /><strong>{entry.name}</strong><span className="sr-only"> profile</span>
+          </button> : <><PlayerPortrait avatar={entry.avatar} photoUrl={entry.photoUrl} name={entry.name} size={34} /><strong>{entry.name}</strong></>}
           {entry.host && <small>Host</small>}
         </li>)}</ul> : <p>No players have joined yet.</p>}
       </section>

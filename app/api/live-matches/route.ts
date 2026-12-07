@@ -31,7 +31,7 @@ export async function GET(request: Request) {
       JOIN play_registrations r ON r.session_id = sc.session_id AND r.player = sc.player
       JOIN play_sessions s ON s.id = sc.session_id WHERE sc.player = ? AND s.ended_at IS NULL
     `).bind(key).all<{ id: string }>() : null;
-    return Response.json({ matches: results.map(displayMatch), scoringSessions: scoring?.results.map(({ id }) => id) ?? [] }, { headers });
+    return Response.json({ matches: results.map((row) => displayMatch(row)), scoringSessions: scoring?.results.map(({ id }) => id) ?? [] }, { headers });
   } catch (error) {
     console.error("Failed to load live scores", error);
     return fail("Live scores could not be loaded.", 503);
@@ -90,6 +90,7 @@ export async function POST(request: Request) {
     let rosterIds = row?.roster_ids ?? null;
     let rankedProfiles = row?.ranked_profiles ?? null;
     let playerAvatars = row?.player_avatars ?? null;
+    let photoUrls = current?.photoUrls;
     let participantProfiles = row?.participant_profiles ?? row?.ranked_profiles ?? null;
     let battleId: string | null = null;
     let checkedInKeys: string[] = [];
@@ -113,6 +114,7 @@ export async function POST(request: Request) {
       rosterIds = JSON.stringify(ids);
       participantProfiles = JSON.stringify(participants.map((player) => player.profileId));
       playerAvatars = JSON.stringify(participants.map((player) => player.avatar ?? null));
+      photoUrls = participants.map((player) => player.photoUrl ?? null);
       rankedProfiles = setup.start.score.every((point) => point === 0) && participants.every((player) => player.profileId)
         ? participantProfiles : null;
       if (body.battleId !== undefined) {
@@ -241,9 +243,9 @@ export async function POST(request: Request) {
     if (battleId || current?.battle) {
       const joined = await db.prepare(`${courtMatchesQuery} WHERE m.session_id = ? AND m.court_index = ? AND m.id = ?`)
         .bind(sessionId, courtIndex, id).first<MatchRow>();
-      return Response.json({ match: displayMatch(joined ?? nextRow) }, { headers });
+      return Response.json({ match: joined ? displayMatch(joined) : displayMatch(nextRow, photoUrls) }, { headers });
     }
-    return Response.json({ match: displayMatch(nextRow) }, { headers });
+    return Response.json({ match: displayMatch(nextRow, photoUrls) }, { headers });
   } catch (error) {
     console.error("Failed to update a court match", error);
     return fail("The score could not be updated.", 503);

@@ -3,6 +3,7 @@ import { isAppJson, uuidPattern } from "@/lib/guest";
 import { authConfig, sessionPlayer } from "@/lib/account";
 import { clubBannerUrl } from "@/lib/club-banners";
 import { foundingClub } from "@/lib/clubs";
+import { playerPhotoColumn } from "@/lib/player-photo";
 import { playerStatusMessage } from "@/lib/moderation";
 import { matchCategory, nameLockDays, playerFields, skillLevels, type Club, type MatchResult, type Player, type PlayerFields } from "@/lib/players";
 import { gameWinner, targets, type DoublesSetup } from "@/lib/side-out";
@@ -10,7 +11,8 @@ import { gameWinner, targets, type DoublesSetup } from "@/lib/side-out";
 export const dynamic = "force-dynamic";
 const headers = { "Cache-Control": "no-store" };
 const fail = (error: string, status: number) => Response.json({ error }, { status, headers });
-const columns = "id, display_name, username, avatar, city, skill_level, club_id, match_category, names_locked_until, requested_club_id, club_request_status";
+const columns = `id, display_name, username, avatar, city, skill_level, club_id, match_category, names_locked_until, requested_club_id, club_request_status,
+  ${playerPhotoColumn("philsa_guest_profiles.id")} AS photoUrl`;
 
 export async function GET(request: Request) {
   const db = getDatabase();

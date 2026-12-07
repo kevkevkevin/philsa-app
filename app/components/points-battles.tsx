@@ -33,7 +33,7 @@ export function BattlePlayerProfile({ person, viewerId, roster, sessionId, balan
   }
 
   return <div className="dialog-stack">
-    <div className="battle-profile"><PlayerPortrait avatar={person.avatar} name={person.name} size={58} />
+    <div className="battle-profile"><PlayerPortrait avatar={person.avatar} photoUrl={person.photoUrl} name={person.name} size={58} />
       <div>{person.username && <strong>@{person.username}</strong>}{level && <p>{level.value}.0 {level.name}</p>}</div></div>
     {eligible && (choices.length < 2 ? <p>Four registered players are needed for a Points Battle.</p> : inviting ?
       <form className="dialog-stack battle-offer" onSubmit={send}>
@@ -97,7 +97,7 @@ export function BattleInvitations({ invitations, balance, loaded, failed, refres
           {creator && <p>{creator.isYou ? "You sent this invitation." : `${creator.name} invited you.`}</p>}
           <div className="battle-teams">{[0, 1].map((team) => <div key={team}><strong>Team {team === 0 ? "A" : "B"}</strong>
             {invite.players.filter((person) => person.team === team).map((person) => <span key={person.id}>
-              <PlayerPortrait avatar={person.avatar} name={person.name} size={23} />{person.isYou ? "You" : person.name}{openInvite && person.accepted && <small>Accepted</small>}</span>)}</div>)}</div>
+              <PlayerPortrait avatar={person.avatar} photoUrl={person.photoUrl} name={person.name} size={23} />{person.isYou ? "You" : person.name}{openInvite && person.accepted && <small>Accepted</small>}</span>)}</div>)}</div>
           <p>{invite.stake} each · {invite.stake * 4} in the pot · {invite.stake * 2} per winner</p>
           {openInvite && <div className="button-row">
             {!yours?.accepted ? <>

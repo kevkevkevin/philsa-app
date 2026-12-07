@@ -8,7 +8,7 @@ export const xpPerLevel = 100;
 
 export type BattleStatus = "offered" | "live" | "settled" | "cancelled" | "declined" | "expired";
 export type BattleCourt = { id: string; stake: number; status: "live" | "settled" | "cancelled"; winner?: Team };
-export type BattlePlayer = { id: string; name: string; avatar?: PlayerAvatar; username?: string; skill?: PlayerSkill; isYou?: boolean };
+export type BattlePlayer = { id: string; name: string; avatar?: PlayerAvatar; photoUrl?: string | null; username?: string; skill?: PlayerSkill; isYou?: boolean };
 export type BattleInvite = { id: string; sessionId: string; title: string; stake: number; status: BattleStatus; creatorId: string;
   players: (BattlePlayer & { accepted: boolean; team: Team })[]; winner?: Team; expiresAt: string; court?: { index: number; name: string; venue: string } };
 export type ReadyBattle = { id: string; stake: number; rosterIds: string[] };

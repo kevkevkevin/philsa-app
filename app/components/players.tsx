@@ -1,12 +1,14 @@
 "use client";
 
-import { useEffect, useId, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { CalendarDays, Check, ChevronRight, CircleDot, ExternalLink, ImagePlus, LockKeyhole, LogOut, MapPin, Pencil, Plus, Search, ShieldCheck, Smartphone, Sparkles, Trophy, UserRound, UsersRound } from "lucide-react";
 import { loadMatchHistory } from "@/hooks/use-player-data";
 import type { PersonalProgressState } from "@/hooks/use-personal-progress";
 import { displayDate, jeddahTime, sessionCourtLabel, type Session } from "@/lib/play";
 import { bannerMimeTypes, bannerUploadLimit } from "@/lib/club-banners";
 import { foundingClub } from "@/lib/clubs";
+import { playerPhotoSourceTypes } from "@/lib/player-photo";
+import { preparePlayerPhoto } from "@/lib/prepare-player-photo";
 import { avatars, matchCategory, matchCategoryLabels, nameLockDays, saudiCities, skillLevels, type Club, type ClubRegistration, type ClubRequestStatus, type MatchCategory, type MatchResult, type Player, type PlayerAvatar, type PlayerFields, type PlayerSkill } from "@/lib/players";
 import { RankingCard } from "./leaderboard";
 import { AchievementShelf } from "./achievements";
@@ -38,10 +40,10 @@ function SaudiCity({ label = "City in Saudi Arabia", city, onChange }: { label?:
   );
 }
 
-function AvatarPicker({ avatar, onChange }: { avatar: PlayerAvatar; onChange: (avatar: PlayerAvatar) => void }) {
+function AvatarPicker({ avatar, onChange, fallback = false }: { avatar: PlayerAvatar; onChange: (avatar: PlayerAvatar) => void; fallback?: boolean }) {
   return (
     <fieldset className="avatar-picker">
-      <legend>Choose an avatar</legend>
+      <legend>{fallback ? "Emoji fallback" : "Choose an avatar"}</legend>
       <div>{avatars.map(([id, label]) => <button key={id} type="button" aria-pressed={avatar === id} aria-label={label} title={label}
         onClick={() => onChange(id)}><PlayerPortrait avatar={id} size={42} /></button>)}</div>
     </fieldset>
@@ -145,12 +147,19 @@ export function Onboarding({ name, clubs, initialClub, signedIn, save, skip }: {
   );
 }
 
-export function ProfileEditor({ player, clubs, save }: { player: Player; clubs: Club[]; save: SavePlayer }) {
+export function ProfileEditor({ player, clubs, save, changePhoto }: {
+  player: Player; clubs: Club[]; save: SavePlayer; changePhoto: (image: Blob | null) => Promise<void>;
+}) {
   const [details, setDetails] = useState<PlayerFields>(player);
   const unlock = player.names_locked_until ? new Date(player.names_locked_until) : null;
   const namesLocked = Boolean(unlock && unlock.getTime() > Date.now());
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
+  const [photoPending, setPhotoPending] = useState(false);
+  const [photoMessage, setPhotoMessage] = useState("");
+  const [photoError, setPhotoError] = useState("");
+  const photoInput = useRef<HTMLInputElement>(null);
+  const photoHint = useId();
 
   function change<K extends keyof PlayerFields>(key: K, value: PlayerFields[K]) {
     setDetails((current) => ({ ...current, [key]: value }));
@@ -158,6 +167,7 @@ export function ProfileEditor({ player, clubs, save }: { player: Player; clubs: 
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (photoPending) return;
     setPending(true);
     setError("");
     try {
@@ -169,9 +179,42 @@ export function ProfileEditor({ player, clubs, save }: { player: Player; clubs: 
     }
   }
 
+  async function updatePhoto(file: File | null) {
+    setPhotoPending(true);
+    setPhotoMessage("");
+    setPhotoError("");
+    try {
+      await changePhoto(file ? await preparePlayerPhoto(file) : null);
+      setPhotoMessage(file ? "Profile photo saved." : "Profile photo removed.");
+    } catch (cause) {
+      setPhotoError(cause instanceof Error ? cause.message : "Your profile photo couldn’t be saved.");
+    } finally {
+      setPhotoPending(false);
+    }
+  }
+
   return (
     <form className="dialog-stack" onSubmit={submit}>
-      <AvatarPicker avatar={details.avatar} onChange={(value) => change("avatar", value)} />
+      <div className="profile-photo-editor" aria-busy={photoPending}>
+        <PlayerPortrait avatar={details.avatar} photoUrl={player.photoUrl} size={76} />
+        <div>
+          <h3>Profile photo</h3>
+          <p id={photoHint}>JPEG, PNG or WebP, up to 12 MB. Your photo appears wherever your avatar is shown.</p>
+          <input ref={photoInput} type="file" accept={playerPhotoSourceTypes.join(",")} hidden onChange={(event) => {
+            const file = event.target.files?.[0];
+            event.target.value = "";
+            if (file) void updatePhoto(file);
+          }} />
+          <div className="button-row">
+            <button className="button button-soft" type="button" aria-describedby={photoHint} disabled={pending || photoPending}
+              onClick={() => photoInput.current?.click()}><ImagePlus size={17} /> {photoPending ? "Saving photo…" : player.photoUrl ? "Change photo" : "Upload photo"}</button>
+            {player.photoUrl && <button type="button" className="text-link" disabled={pending || photoPending} onClick={() => void updatePhoto(null)}>Remove photo</button>}
+          </div>
+          {photoError && <p className="form-error" role="alert">{photoError}</p>}
+          {photoMessage && <p role="status">{photoMessage}</p>}
+        </div>
+      </div>
+      <AvatarPicker avatar={details.avatar} fallback={!!player.photoUrl} onChange={(value) => change("avatar", value)} />
       <label>Display name<input value={details.display_name} onChange={(event) => change("display_name", event.target.value)} readOnly={namesLocked}
         aria-describedby={namesLocked ? "name-lock-until" : undefined} minLength={2} maxLength={40} autoComplete="nickname" required /></label>
       <label>Username<input value={details.username} onChange={(event) => change("username", event.target.value)} readOnly={namesLocked}
@@ -185,7 +228,7 @@ export function ProfileEditor({ player, clubs, save }: { player: Player; clubs: 
       <ClubSelect clubs={clubs} value={details.club_id} active={player.club_id} onChange={(value) => change("club_id", value)} />
       <MatchCategorySelect value={details.match_category} choose={(value) => change("match_category", value)} />
       {error && <p className="form-error" role="alert">{error}</p>}
-      <button className="button button-primary wide" disabled={pending}><Check size={18} /> {pending ? "Saving…" : "Save changes"}</button>
+      <button className="button button-primary wide" disabled={pending || photoPending}><Check size={18} /> {pending ? "Saving…" : "Save changes"}</button>
     </form>
   );
 }
@@ -334,7 +377,7 @@ export function PlayerProfile({ player, club, requestedClub, cancelClubRequest, 
         {canEdit && <button className="button button-secondary" type="button" onClick={edit}><Pencil size={17} /> Edit profile</button>}
       </header>
       <div className="profile-banner">
-        <PlayerPortrait className="profile-portrait" avatar={player.avatar} size={78} />
+        <PlayerPortrait className="profile-portrait" avatar={player.avatar} photoUrl={player.photoUrl} size={78} />
         <div className="profile-identity">
           <span>@{player.username}</span><h2>{player.display_name}</h2>
           <div className="profile-tags"><span><CircleDot size={15} /> {skill?.value}.0 {skill?.name}</span><span><MapPin size={15} /> {player.city}, Saudi Arabia</span></div>

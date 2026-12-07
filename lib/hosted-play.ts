@@ -23,6 +23,7 @@ export type RosterPlayer = {
   games: number;
   playing: boolean;
   avatar?: PlayerAvatar;
+  photoUrl?: string | null;
   canRank?: boolean;
   host?: boolean;
   eligible?: boolean;

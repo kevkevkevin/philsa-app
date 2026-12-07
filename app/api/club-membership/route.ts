@@ -2,6 +2,7 @@ import { getDatabase } from "@/db/runtime";
 import { sessionPlayer } from "@/lib/account";
 import { isAppJson, uuidPattern } from "@/lib/guest";
 import type { ClubJoinPolicy, ClubJoinRequest } from "@/lib/players";
+import { playerPhotoColumn } from "@/lib/player-photo";
 
 export const dynamic = "force-dynamic";
 const headers = { "Cache-Control": "no-store" };
@@ -25,7 +26,7 @@ export async function GET(request: Request) {
     const club = await db.prepare(`SELECT c.join_policy AS policy FROM philsa_guest_clubs c WHERE c.id = ? AND ${manager}`)
       .bind(id, key, key).first<{ policy: ClubJoinPolicy }>();
     if (!club) return fail(managerError, 403);
-    const { results } = await db.prepare(`SELECT p.id, p.display_name, p.username, p.avatar, p.club_requested_at AS requestedAt
+    const { results } = await db.prepare(`SELECT p.id, p.display_name, p.username, p.avatar, ${playerPhotoColumn("p.id")} AS photoUrl, p.club_requested_at AS requestedAt
       FROM philsa_guest_profiles p WHERE p.requested_club_id = ? AND p.club_request_status = 'pending' AND ${allowedPlayer}
       AND EXISTS (SELECT 1 FROM philsa_guest_clubs c WHERE c.id = p.requested_club_id AND ${manager})
       ORDER BY p.club_requested_at, p.id LIMIT ? OFFSET ?`)

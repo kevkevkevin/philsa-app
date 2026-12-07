@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { makeUsername, playerFields, type Club, type ClubJoinPolicy, type ClubJoinRequest, type ClubRegistration, type ClubRoster, type MatchResult, type Player, type PlayerFields } from "@/lib/players";
 import type { PlayerStatus } from "@/lib/moderation";
+import { playerPhotoPath } from "@/lib/player-photo";
 
 const matchesPerPage = 12;
 export type AccountAction = "signup" | "login" | "logout";
@@ -82,6 +83,16 @@ export function usePlayerData() {
     return data.bannerUrl;
   }
 
+  async function setPlayerPhoto(id: string, image: Blob | null) {
+    const response = await fetch(`${playerPhotoPath}?player=${encodeURIComponent(id)}`, image ? {
+      method: "POST", headers: { "Content-Type": image.type }, body: image,
+    } : { method: "DELETE" });
+    const data = await response.json().catch(() => null) as { photoUrl?: string | null; error?: string } | null;
+    if (!response.ok || data?.photoUrl === undefined) throw new Error(data?.error || "Your profile photo couldn’t be saved.");
+    revision.current++;
+    setState((previous) => previous.player?.id === id ? { ...previous, player: { ...previous.player, photoUrl: data.photoUrl } } : previous);
+  }
+
   async function registerClub(input: ClubRegistration) {
     if (!player) throw new Error("Create your player profile before registering a club.");
     const { club } = await request<{ club: Club }>(playerPath, { action: "club", input });
@@ -95,7 +106,7 @@ export function usePlayerData() {
   }
 
   return { ...state, admin, loading, canCreateProfile: !loading && !profileError && state.status !== "banned" && (!authEnabled || signedIn), profileError, clubError,
-    reloadPlayer, reloadClubs, savePlayer, registerClub, uploadBanner, authenticate, cancelClubRequest };
+    reloadPlayer, reloadClubs, savePlayer, registerClub, uploadBanner, setPlayerPhoto, authenticate, cancelClubRequest };
 }
 
 export async function loadMatchHistory(offset: number) {

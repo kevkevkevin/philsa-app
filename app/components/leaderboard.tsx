@@ -29,7 +29,7 @@ export function RankingCard({ player, open, challenges, create, progress }: {
   return <section className="ranking-card" aria-labelledby="your-points-heading">
     <div className="ranking-card-art" aria-hidden="true">
       <Pickleball size={180} />
-      <PlayerPortrait avatar={player?.avatar} size={68} />
+      <PlayerPortrait avatar={player?.avatar} photoUrl={player?.photoUrl} size={68} />
     </div>
     <div className="ranking-card-copy">
       <h2 id="your-points-heading">{player ? "Your progress" : "Start your climb"}</h2>
@@ -87,7 +87,7 @@ export function Leaderboard({ player, scoreRevision }: { player: Player | null; 
         onClick={() => select(value)}>{divisions[value].label}</button>)}
     </div>
     {board?.me && <aside className="leaderboard-personal">
-      <PlayerPortrait avatar={board.me.avatar} size={44} />
+      <PlayerPortrait avatar={board.me.avatar} photoUrl={board.me.photoUrl} size={44} />
       <div><strong>Your rating</strong><MatchRecord wins={board.me.wins} losses={board.me.losses} />
         <p className="rank-join-points"><Flame size={13} /> {board.me.battlePoints} Battle Points · {board.me.xp} XP</p></div>
       <strong className="leaderboard-personal-value">{board.me.points.toLocaleString("en")} <small>rating</small></strong>
@@ -104,7 +104,7 @@ export function Leaderboard({ player, scoreRevision }: { player: Player | null; 
               const skill = skillLevels[entry.skill - 1];
               return <li className={`${medal && entry.rank === 1 ? "leaderboard-first" : ""} ${isMe ? "leaderboard-is-me" : ""}`} key={entry.id}>
                 <span className="leaderboard-position" aria-label={`Rank ${entry.rank}`}>{medal ?? entry.rank}</span>
-                <PlayerPortrait avatar={entry.avatar} size={44} />
+                <PlayerPortrait avatar={entry.avatar} photoUrl={entry.photoUrl} size={44} />
                 <div className="leaderboard-player"><strong>{entry.name}{isMe && <small> You</small>}</strong><span>{skill.value}.0 {skill.name}</span></div>
                 <div className="leaderboard-points"><strong>{entry.points.toLocaleString("en")} <small>rating</small></strong><MatchRecord wins={entry.wins} losses={entry.losses} /></div>
               </li>;
