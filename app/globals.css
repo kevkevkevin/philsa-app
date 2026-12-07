@@ -866,3 +866,27 @@ button.court-score-tile:hover, button.court-score-tile:active { background: #283
 .tournament-score-input { display: flex; min-width: 0; align-items: end; gap: 5px; }
 .tournament-score-input label { flex: 1; min-width: 0; }
 .tournament-score-input .button { flex: none; min-height: 42px; padding-inline: 9px; }
+.tournament-setup { min-width: 0; }
+.tournament-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 0; padding: 0; list-style: none; }
+.tournament-steps li { display: grid; gap: 4px; color: #5b5370; font-size: .73rem; font-weight: 800; }
+.tournament-steps li::before { content: ""; display: block; height: 4px; border-radius: 8px; background: #e6e1f0; }
+.tournament-steps li[aria-current="step"] { color: #492783; }
+.tournament-steps li[aria-current="step"]::before { background: #6b4bb1; }
+.tournament-steps li.tournament-step-done::before { background: #4d9b76; }
+.tournament-mode-select { min-width: 0; margin: 0; padding: 0; border: 0; }
+.tournament-mode-select legend { margin-bottom: 4px; font-size: .84rem; font-weight: 800; }
+.tournament-mode-select > div { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.tournament-mode-select label { display: flex; align-items: start; gap: 6px; padding: 8px; border: 1px solid #ddd7ea; border-radius: 12px; background: #fff; color: #413060; cursor: pointer; }
+.tournament-mode-select label.tournament-mode-selected { border-color: #8968ba; background: #f2ecfc; }
+.tournament-mode-select input[type="radio"] { flex: none; width: 15px; min-height: auto; margin: 3px 0 0; padding: 0; accent-color: #6b4bb1; }
+.tournament-mode-select label small { display: block; margin: 3px 0 0; }
+.tournament-roster-group { display: grid; gap: 7px; min-width: 0; padding: 10px; border: 1px solid #ded6ec; border-radius: 15px; background: #f9f6ff; }
+.tournament-roster-group h4 { color: #413060; overflow-wrap: anywhere; }
+.tournament-roster-group .tournament-setup-pair { background: #fff; }
+.tournament-player-field { display: grid; gap: 5px; }
+.tournament-player-field > button { justify-self: start; }
+.tournament-add { width: fit-content; max-width: 100%; white-space: normal; }
+.tournament-review { display: grid; gap: 5px; padding: 10px; border-radius: 12px; background: #f4effe; color: #413060; }
+.tournament-review strong { color: #2e2151; font-size: 1rem; overflow-wrap: anywhere; }
+.tournament-review span, .tournament-review p { font-size: .8rem; }
+.tournament-setup-actions { padding-top: 9px; border-top: 1px solid #e8e2f1; }

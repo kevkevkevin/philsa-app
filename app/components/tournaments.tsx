@@ -77,7 +77,7 @@ function MatchCard({ match, teams, now, action }: {
   </article>;
 }
 
-export function TournamentBoard({ tournament, onMatch }: { tournament: Tournament; onMatch?: (match: TournamentMatch) => void }) {
+export function TournamentBoard({ tournament, onMatch, preview = false }: { tournament: Tournament; onMatch?: (match: TournamentMatch) => void; preview?: boolean }) {
   const publicLive = tournament.status === "live" && !onMatch;
   const [tab, setTab] = useState<"live" | "bracket" | "stats">(publicLive ? "live" : "bracket");
   const activeTab = tab === "live" && !publicLive ? "bracket" : tab;
@@ -98,11 +98,11 @@ export function TournamentBoard({ tournament, onMatch }: { tournament: Tournamen
   return <div className="tournament-board">
     {winners.length > 0 && <section className="tournament-champion" aria-label="Tournament winners"><Trophy size={32} aria-hidden="true" />
       <div><h2>{winners.length === 1 ? "Tournament champions" : "Joint champions"}</h2>{winners.map((team) => <Pair key={team.id} team={team} />)}</div></section>}
-    <div className="tabs" role="group" aria-label="Tournament view">
+    {!preview && <div className="tabs" role="group" aria-label="Tournament view">
       {publicLive && <button className="tab" type="button" aria-pressed={activeTab === "live"} onClick={() => setTab("live")}>Live scores</button>}
       <button className="tab" type="button" aria-pressed={activeTab === "bracket"} onClick={() => setTab("bracket")}>{elimination ? "Bracket" : "Match schedule"}</button>
       <button className="tab" type="button" aria-pressed={activeTab === "stats"} onClick={() => setTab("stats")}>{elimination ? "Pair stats" : "Standings"}</button>
-    </div>
+    </div>}
     {activeTab === "live" ? liveMatches.length ? <div className="tournament-matches" aria-label="Live tournament matches">
       {liveMatches.map((match) => <MatchCard key={match.id} match={match} teams={tournament.teams} now={now} />)}
     </div> : <p className="profile-empty" role="status">Live scores will appear when a match starts.</p>
@@ -140,7 +140,7 @@ export function TournamentsScreen() {
     {event && <>
       <header className="tournament-heading"><div><span className="tournament-match-status">{event.status === "live" ? "Live tournament" : "Final results"}</span>
         <h2>{event.title}</h2><p><MapPin size={16} /> {event.venue}{event.startedAt ? ` · ${displayDate(event.startedAt)}` : ""}</p>
-      </div><p><UsersRound size={17} /> {tournamentFormats[event.format]} · {event.teams.length} pairs · to {event.target}</p></header>
+      </div><p><UsersRound size={17} /> {tournamentFormats[event.format]} · {event.entries?.mode === "clubs" ? `${event.entries.groups.length} clubs · ` : ""}{event.teams.length} pairs · to {event.target}</p></header>
       <TournamentBoard key={event.id} tournament={event} />
     </>}
   </section>;

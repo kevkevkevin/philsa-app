@@ -1,7 +1,7 @@
 import { getDatabase } from "@/db/runtime";
 import { adminIdentity } from "@/lib/admin-auth";
 import { isAppJson, uuidPattern } from "@/lib/guest";
-import { createTournament, modifyTournament, tournamentEntrants, tournamentFeed } from "@/lib/tournament-storage";
+import { createTournament, modifyTournament, tournamentClubs, tournamentEntrants, tournamentFeed } from "@/lib/tournament-storage";
 import { TournamentProblem } from "@/lib/tournaments";
 
 export const dynamic = "force-dynamic";
@@ -19,7 +19,12 @@ export async function GET(request: Request) {
     if (!db) throw new Error("Database unavailable");
     if (!await adminIdentity(db, request)) throw new TournamentProblem("Sign in as a PHILSA administrator.", 403);
     const params = new URL(request.url).searchParams;
-    if (params.has("players")) return Response.json({ players: await tournamentEntrants(db, (params.get("players") ?? "").trim().slice(0, 70)) }, { headers });
+    if (params.has("clubs")) return Response.json({ clubs: await tournamentClubs(db) }, { headers });
+    if (params.has("players")) {
+      const club = params.get("club");
+      if (club !== null && !uuidPattern.test(club)) throw new TournamentProblem("Choose a valid club.");
+      return Response.json({ players: await tournamentEntrants(db, (params.get("players") ?? "").trim().slice(0, 70), club) }, { headers });
+    }
     const id = params.get("id");
     if (id && !uuidPattern.test(id)) throw new TournamentProblem("Tournament not found.", 404);
     const feed = await tournamentFeed(db, id, true);

@@ -1,84 +1,18 @@
 "use client";
 
-import { useCallback, useEffect, useId, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Flame, Plus, Trophy } from "lucide-react";
-import { gameWinner, targets, type Score } from "@/lib/side-out";
-import { maxTournamentPairs, tournamentFormats, type Tournament, type TournamentEntrant, type TournamentFeed,
-  type TournamentMatch, type TournamentPlayer, type TournamentSetup, type TournamentTeam } from "@/lib/tournaments";
+import { gameWinner, type Score } from "@/lib/side-out";
+import { tournamentFormats, type Tournament, type TournamentFeed, type TournamentMatch, type TournamentSetup } from "@/lib/tournaments";
 import { Dialog } from "./ui";
 import { TournamentBoard, tournamentRequest } from "./tournaments";
+import { TournamentSetupForm } from "./tournament-setup";
 
 const adminPath = "/api/admin/tournaments";
-const blankPair = (id: number): TournamentTeam => ({ id, name: "", players: [{ name: "", club: "" }, { name: "", club: "" }] });
 const statusLabel = { draft: "Draft", live: "Live", completed: "Completed", cancelled: "Cancelled" };
 type MatchAction = { action: "start-match"; matchId: number; court: string }
   | { action: "save-score" | "finish-match"; matchId: number; score: Score };
 type TournamentAction = MatchAction | { action: "create" | "save-draft"; setup: TournamentSetup } | { action: "activate" | "complete" | "cancel" };
-
-function PlayerFields({ player, label, change }: { player: TournamentPlayer; label: string; change: (player: TournamentPlayer) => void }) {
-  const list = useId();
-  const [searching, setSearching] = useState(false);
-  const [options, setOptions] = useState<TournamentEntrant[]>([]);
-  const name = player.name.trim();
-  useEffect(() => {
-    if (!searching || name.length < 2 || name.includes("(@")) return;
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => {
-      void tournamentRequest<{ players: TournamentEntrant[] }>(`${adminPath}?players=${encodeURIComponent(name)}`, controller.signal)
-        .then(({ players }) => { if (!controller.signal.aborted) setOptions(players); }).catch(() => {});
-    }, 220);
-    return () => { window.clearTimeout(timer); controller.abort(); };
-  }, [searching, name]);
-
-  return <div className="field-pair">
-    <label>{label}<input required placeholder="Search or enter a name" maxLength={70} value={player.name} list={list}
-      onChange={(event) => {
-        const value = event.target.value;
-        const selected = options.find((option) => `${option.name} (@${option.username})` === value);
-        setSearching(!selected);
-        change({ name: value, club: selected ? selected.club : player.club });
-      }} /></label>
-    <datalist id={list}>{options.map((option) => <option key={option.username} value={`${option.name} (@${option.username})`}>{option.club}</option>)}</datalist>
-    <label>Club <small>Optional</small><input maxLength={70} value={player.club} onChange={(event) => change({ ...player, club: event.target.value })} /></label>
-  </div>;
-}
-
-function TournamentSetupForm({ initial, pending, cancel, save }: {
-  initial?: Tournament; pending: boolean; cancel: () => void; save: (setup: TournamentSetup) => void;
-}) {
-  const [setup, setSetup] = useState<TournamentSetup>(() => initial ?? { title: "", venue: "", format: "single-elimination", target: 11, teams: [blankPair(1), blankPair(2)] });
-  function updatePair(pair: TournamentTeam) {
-    setSetup((draft) => ({ ...draft, teams: draft.teams.map((team) => team.id === pair.id ? pair : team) }));
-  }
-
-  return <form className="form-panel dialog-stack tournament-setup" onSubmit={(event: FormEvent) => { event.preventDefault(); save(setup); }}>
-    <h2>{initial ? "Edit tournament draft" : "Set up a tournament"}</h2>
-    <div className="field-pair"><label>Tournament name<input required maxLength={80} value={setup.title} onChange={(event) => setSetup({ ...setup, title: event.target.value })} /></label>
-      <label>Venue<input required maxLength={120} value={setup.venue} onChange={(event) => setSetup({ ...setup, venue: event.target.value })} /></label></div>
-    <div className="field-pair"><label>Format<select value={setup.format} onChange={(event) => setSetup({ ...setup, format: event.target.value as TournamentSetup["format"] })}>
-      {Object.entries(tournamentFormats).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-    </select></label><label>Play to<select value={setup.target} onChange={(event) => setSetup({ ...setup, target: Number(event.target.value) as TournamentSetup["target"] })}>
-      {targets.map((target) => <option key={target} value={target}>{target} points</option>)}
-    </select></label></div>
-    <p className="profile-empty">{setup.format === "round-robin" ? "Every pair plays every other pair once." : "Pairs are seeded in roster order. The winner of each match advances."} Doubles games are win by two.</p>
-    {setup.teams.map((pair, index) => <fieldset className="dialog-stack tournament-setup-pair" key={pair.id}>
-      <legend>{setup.format === "single-elimination" ? "Seed" : "Pair"} {index + 1}</legend>
-      <label>Pair name <small>Optional</small><input maxLength={60} value={pair.name} placeholder={`Pair ${index + 1}`} onChange={(event) => updatePair({ ...pair, name: event.target.value })} /></label>
-      {pair.players.map((player, side) => <PlayerFields key={side} player={player} label={`Player ${side + 1}`} change={(next) => {
-        const players: TournamentTeam["players"] = [...pair.players];
-        players[side] = next;
-        updatePair({ ...pair, players });
-      }} />)}
-      {setup.teams.length > 2 && <button className="text-link" type="button" onClick={() => setSetup({ ...setup, teams: setup.teams.filter(({ id }) => id !== pair.id) })}>Remove pair {index + 1}</button>}
-    </fieldset>)}
-    <div className="button-row">
-      <button type="button" className="button button-soft" disabled={pending || setup.teams.length >= maxTournamentPairs}
-        onClick={() => setSetup({ ...setup, teams: [...setup.teams, blankPair(Math.max(...setup.teams.map(({ id }) => id)) + 1)] })}><Plus size={16} /> Add pair</button>
-      <button className="button button-primary" disabled={pending}>{pending ? "Saving…" : initial ? "Save changes" : "Save draft"}</button>
-      <button type="button" className="button button-secondary" disabled={pending} onClick={cancel}>Cancel</button>
-    </div>
-  </form>;
-}
 
 function MatchEditor({ tournament, match, saving, submit }: {
   tournament: Tournament; match: TournamentMatch; saving: boolean; submit: (action: MatchAction) => void;
@@ -161,7 +95,7 @@ export function TournamentAdmin() {
       cancel={() => { setEditing(undefined); setError(""); }} save={(setup) => void mutate({ action: editing === "new" ? "create" : "save-draft", setup })} />
       : event ? <>
         <header className="tournament-heading"><div><span className="tournament-match-status">{statusLabel[event.status]}</span><h2>{event.title}</h2><p>{event.venue}</p></div>
-          <p>{tournamentFormats[event.format]} · {event.teams.length} pairs · to {event.target}</p></header>
+          <p>{tournamentFormats[event.format]} · {event.entries?.mode === "clubs" ? `${event.entries.groups.length} clubs · ` : ""}{event.teams.length} pairs · to {event.target}</p></header>
         <div className="button-row">
           {event.status === "draft" && <>
             <button type="button" className="button button-primary" disabled={pending} onClick={() => void mutate({ action: "activate" })}><Flame size={17} /> Activate tournament</button>

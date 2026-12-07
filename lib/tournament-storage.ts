@@ -1,11 +1,11 @@
 import type { Database } from "@/db/runtime-types";
 import { foundingClub } from "./clubs";
 import { makeBracket, readTournamentSetup, TournamentProblem, updateTournamentMatch,
-  type Tournament, type TournamentEntrant, type TournamentFeed, type TournamentSummary } from "./tournaments";
+  type Tournament, type TournamentClub, type TournamentEntrant, type TournamentFeed, type TournamentSummary } from "./tournaments";
 
 const summary = "id, title, venue, format, status, started_at AS startedAt, ended_at AS endedAt, version";
 const publicStatus = "status IN ('live', 'completed')";
-type Details = Pick<Tournament, "target" | "teams" | "matches">;
+type Details = Pick<Tournament, "target" | "teams" | "matches" | "entries">;
 
 async function readTournament(db: Database, id: string, admin: boolean) {
   const row = await db.prepare(`SELECT ${summary}, details FROM philsa_tournaments WHERE id = ? AND (${admin ? "1" : publicStatus})`)
@@ -22,18 +22,26 @@ export async function tournamentFeed(db: Database, id: string | null, admin = fa
   return { tournaments, tournament: selected && !summariesOnly ? await readTournament(db, selected, admin) : null };
 }
 
-export async function tournamentEntrants(db: Database, query: string) {
+export async function tournamentClubs(db: Database) {
+  const { id, name, city } = foundingClub;
+  const { results } = await db.prepare(`SELECT id, name, city FROM philsa_guest_clubs WHERE moderation_status = 'approved'
+    ORDER BY name COLLATE NOCASE, city COLLATE NOCASE`).all<TournamentClub>();
+  return [{ id, name, city }, ...results];
+}
+
+export async function tournamentEntrants(db: Database, query: string, clubId: string | null = null) {
   return (await db.prepare(`SELECT p.display_name AS name, p.username,
     CASE WHEN p.club_id = ? THEN ? ELSE coalesce(c.name, '') END AS club
     FROM philsa_guest_profiles p LEFT JOIN philsa_guest_clubs c ON c.id = p.club_id AND c.moderation_status = 'approved'
     LEFT JOIN philsa_accounts a ON a.player_key = p.player_key
     WHERE coalesce(a.moderation_status, 'approved') <> 'banned'
+      AND (? IS NULL OR (p.club_id = ? AND (c.id IS NOT NULL OR p.club_id = ?)))
       AND instr(lower(p.display_name || ' ' || p.username), ?) > 0
     ORDER BY p.display_name COLLATE NOCASE, p.id LIMIT 30`)
-    .bind(foundingClub.id, foundingClub.name, query.toLowerCase()).all<TournamentEntrant>()).results;
+    .bind(foundingClub.id, foundingClub.name, clubId, clubId, foundingClub.id, query.toLowerCase()).all<TournamentEntrant>()).results;
 }
 
-function encode({ target, teams, matches }: Details) { return JSON.stringify({ target, teams, matches }); }
+function encode({ target, teams, matches, entries }: Details) { return JSON.stringify({ target, teams, matches, entries }); }
 
 export async function createTournament(db: Database, input: unknown) {
   const setup = readTournamentSetup(input);

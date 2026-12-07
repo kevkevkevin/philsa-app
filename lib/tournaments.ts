@@ -1,21 +1,27 @@
 import { gameWinner, targets, type DoublesSetup, type Score } from "./side-out";
+import { uuidPattern } from "./guest";
 
 export const tournamentFormats = { "round-robin": "Round robin", "single-elimination": "Single elimination" } as const;
 export const maxTournamentPairs = 16;
 export type TournamentFormat = keyof typeof tournamentFormats;
 export type TournamentStatus = "draft" | "live" | "completed" | "cancelled";
 export type TournamentPlayer = { name: string; club: string };
-export type TournamentTeam = { id: number; name: string; players: [TournamentPlayer, TournamentPlayer] };
+export type TournamentTeam = { id: number; name: string; players: [TournamentPlayer, TournamentPlayer]; entryId?: number };
+export type TournamentEntryMode = "clubs" | "teams";
+export type TournamentGroup = { id: number; name: string; clubId?: string };
+export type TournamentEntries = { mode: TournamentEntryMode; groups: TournamentGroup[] };
+export type TournamentClub = { id: string; name: string; city: string };
 export type TournamentMatch = {
   id: number; round: number; teams: [number | null, number | null]; from?: [number, number];
   status: "waiting" | "live" | "final" | "bye"; court: string; score: Score;
   startedAt: string | null; finishedAt: string | null; winner: number | null;
 };
-export type TournamentSetup = { title: string; venue: string; format: TournamentFormat; target: DoublesSetup["target"]; teams: TournamentTeam[] };
-export type TournamentSummary = Omit<TournamentSetup, "target" | "teams"> & {
+export type TournamentOverview = { title: string; venue: string; format: TournamentFormat; target: DoublesSetup["target"] };
+export type TournamentSetup = TournamentOverview & { teams: TournamentTeam[]; entries?: TournamentEntries };
+export type TournamentSummary = Omit<TournamentOverview, "target"> & {
   id: string; status: TournamentStatus; startedAt: string | null; endedAt: string | null; version: number;
 };
-export type Tournament = TournamentSummary & Pick<TournamentSetup, "target" | "teams"> & { matches: TournamentMatch[] };
+export type Tournament = TournamentSummary & Pick<TournamentSetup, "target" | "teams" | "entries"> & { matches: TournamentMatch[] };
 export type TournamentFeed = { tournaments: TournamentSummary[]; tournament: Tournament | null };
 export type TournamentEntrant = { name: string; username: string; club: string };
 
@@ -29,27 +35,68 @@ function field(value: unknown, limit: number, label: string, optional = false) {
   return cleaned;
 }
 
-export function readTournamentSetup(input: unknown): TournamentSetup {
-  const draft = input as Partial<TournamentSetup> | null;
+export function readTournamentOverview(input: unknown): TournamentOverview {
+  const draft = input as Partial<TournamentOverview> | null;
   const format = draft?.format;
   const target = draft?.target;
   if (format !== "round-robin" && format !== "single-elimination") throw new TournamentProblem("Choose a tournament format.");
   if (!target || !targets.includes(target)) throw new TournamentProblem("Choose a game target of 11, 15, or 21.");
+  return { title: field(draft?.title, 80, "a tournament name"), venue: field(draft?.venue, 120, "a venue"), format, target };
+}
+
+export function readTournamentEntries(input: unknown): TournamentEntries {
+  const draft = input as Partial<TournamentEntries> | null;
+  const mode = draft?.mode;
+  if (mode !== "clubs" && mode !== "teams") throw new TournamentProblem("Choose Clubs or Teams.");
+  if (!Array.isArray(draft?.groups) || draft.groups.length < 2 || draft.groups.length > maxTournamentPairs) {
+    throw new TournamentProblem(`Add 2 to ${maxTournamentPairs} ${mode}.`);
+  }
+  const groups = draft.groups.map((group): TournamentGroup => {
+    if (!Number.isSafeInteger(group?.id) || group.id < 1) throw new TournamentProblem("Choose valid tournament entries.");
+    const name = field(group.name, 70, mode === "clubs" ? "a club name" : "a team name");
+    const clubId = group.clubId;
+    if (clubId !== undefined && (mode !== "clubs" || typeof clubId !== "string" || !uuidPattern.test(clubId))) {
+      throw new TournamentProblem("Choose a valid registered club.");
+    }
+    return { id: group.id, name, clubId };
+  });
+  const clubIds = groups.flatMap(({ clubId }) => clubId ? [clubId] : []);
+  if (new Set(groups.map(({ id }) => id)).size !== groups.length || new Set(clubIds).size !== clubIds.length ||
+      new Set(groups.map(({ name }) => name.toLowerCase())).size !== groups.length) {
+    throw new TournamentProblem(`Give each of the ${mode} its own entry and name.`);
+  }
+  return { mode, groups };
+}
+
+export function readTournamentSetup(input: unknown): TournamentSetup {
+  const overview = readTournamentOverview(input);
+  const draft = input as TournamentSetup;
+  const entries = draft.entries === undefined ? undefined : readTournamentEntries(draft.entries);
   if (!Array.isArray(draft?.teams) || draft.teams.length < 2 || draft.teams.length > maxTournamentPairs) {
     throw new TournamentProblem(`Add 2 to ${maxTournamentPairs} doubles pairs.`);
   }
+  const groupCounts = new Map<number, number>();
   const teams = draft.teams.map((entry, index): TournamentTeam => {
-    const { name, players } = entry ?? {};
+    const { name, players, entryId } = entry ?? {};
+    const group = entries?.groups.find(({ id }) => id === entryId);
+    if (entries && !group) throw new TournamentProblem(`Assign Pair ${index + 1} to a ${entries.mode === "clubs" ? "club" : "team"}.`);
     if (!Array.isArray(players) || players.length !== 2) throw new TournamentProblem(`Add two players for Pair ${index + 1}.`);
     const player = (entry: Partial<TournamentPlayer> | null): TournamentPlayer => ({
-      name: field(entry?.name, 70, "a player name"), club: field(entry?.club, 70, "a club", true),
+      name: field(entry?.name, 70, "a player name"), club: entries?.mode === "clubs" && group ? group.name : field(entry?.club, 70, "a club", true),
     });
-    return { id: index + 1, name: field(name, 60, "a pair name", true) || `Pair ${index + 1}`, players: [player(players[0]), player(players[1])] };
+    const pairNumber = group ? (groupCounts.get(group.id) ?? 0) + 1 : 0;
+    if (group) groupCounts.set(group.id, pairNumber);
+    const pairName = entries?.mode === "teams" && group ? group.name : field(name, 70, "a pair name", true) ||
+      (group ? `${group.name.slice(0, 66)} ${pairNumber}` : `Pair ${index + 1}`);
+    return { id: index + 1, name: pairName, players: [player(players[0]), player(players[1])], entryId: group?.id };
   });
+  if (entries?.groups.some(({ id }) => !groupCounts.has(id) || (entries.mode === "teams" && groupCounts.get(id) !== 1))) {
+    throw new TournamentProblem(entries.mode === "clubs" ? "Add at least one doubles pair to every club." : "Add one doubles pair to every team.");
+  }
   const names = teams.flatMap(({ players }) => players.map(({ name }) => name.toLowerCase()));
   if (new Set(names).size !== names.length) throw new TournamentProblem("Use a different player name in each roster spot. Add a username to distinguish players with the same name.");
   if (new Set(teams.map(({ name }) => name.toLowerCase())).size !== teams.length) throw new TournamentProblem("Give each pair a distinct name.");
-  return { title: field(draft.title, 80, "a tournament name"), venue: field(draft.venue, 120, "a venue"), format, target, teams };
+  return { ...overview, teams, entries };
 }
 
 export function makeBracket(teams: TournamentTeam[], format: TournamentFormat): TournamentMatch[] {
