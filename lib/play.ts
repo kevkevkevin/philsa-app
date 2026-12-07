@@ -25,7 +25,6 @@ export type Session = {
   joined: boolean;
   owned: boolean;
   hasRecap?: boolean;
-  sample?: boolean;
 };
 
 export type SessionInput = Pick<Session, "title" | "venue" | "mapUrl" | "startsAt" | "duration" | "capacity" | "level" | "notes" | "host" | "priceHalalas"> & {
@@ -152,44 +151,4 @@ export function mapTarget(link: string, fallback: string) {
     return fallback;
   }
   return fallback;
-}
-
-export function sampleSessions(today: string): Session[] {
-  return [
-    {
-      id: "sample-sunset",
-      title: "Sunset Dinks",
-      venue: venues[0].name,
-      court: "Court 1",
-      courts: ["Court 1", "Court 2"],
-      mapUrl: googleMaps(venueQuery(venues[0])),
-      startsAt: new Date(Date.parse(`${today}T18:30:00+03:00`) + 86400000).toISOString(),
-      duration: 90,
-      capacity: 8,
-      level: "All levels",
-      notes: "A relaxed doubles rotation. Bring your paddle and water.",
-      host: "Mika",
-      players: ["Mika", "Lina", "Sam", "Jules", "Noor"],
-      joined: false,
-      owned: false,
-      sample: true,
-    },
-    {
-      id: "sample-weekend",
-      title: "Weekend Rally",
-      venue: venues[1].name,
-      court: "Court 2",
-      mapUrl: googleMaps(venueQuery(venues[1])),
-      startsAt: new Date(Date.parse(`${today}T19:00:00+03:00`) + 2 * 86400000).toISOString(),
-      duration: 120,
-      capacity: 10,
-      level: "Beginner friendly",
-      notes: "Pick up the basics with a friendly group and rotate in for casual games.",
-      host: "Kai",
-      players: ["Kai", "Aya", "Jo", "Dani", "Alex", "Mae"],
-      joined: false,
-      owned: false,
-      sample: true,
-    },
-  ];
 }

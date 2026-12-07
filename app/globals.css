@@ -97,7 +97,6 @@ button, a, input, select, textarea { -webkit-tap-highlight-color: transparent; }
 .date-tile strong { margin-top: 1px; font: 700 1.75rem/.98 var(--display); }
 .session-title { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 7px; margin: 0 0 3px; }
 .session-title h3 { max-width: 100%; overflow-wrap: anywhere; font-size: 1.03rem; letter-spacing: -.035em; line-height: 1.35; }
-.sample-label { font-size: .65rem; font-weight: 750; color: #626a85; background: #f1f3f9; padding: 2px 5px; border-radius: 5px; line-height: 1.25; }
 .session-meta { display: flex; align-items: center; min-width: 0; gap: 6px; color: var(--muted); font-size: .8rem; overflow-wrap: anywhere; margin-top: 3px; }
 .session-meta svg { color: #6470ab; }
 .level-pill { display: inline-flex; justify-content: center; padding: 4px 8px; border-radius: 8px; white-space: nowrap; font-size: .69rem; font-weight: 800; }
@@ -153,6 +152,38 @@ button, a, input, select, textarea { -webkit-tap-highlight-color: transparent; }
 .empty { display: grid; justify-items: center; gap: 10px; padding: 35px 15px; text-align: center; border: 1px dashed #d5dbef; border-radius: 18px; color: var(--muted); }
 .empty svg { color: var(--blue); }
 .empty h3 { color: var(--ink); }
+.open-play-empty { container-type: inline-size; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 13px 16px; min-height: 174px; padding: clamp(16px, 3vw, 30px); border: 1px solid #d3e6fc; border-radius: 24px; background: linear-gradient(130deg, #edf6ff, #edfbf1); }
+.pickle-mascot { position: relative; flex: 0 0 140px; height: 117px; color: #203873; }
+.pickle-mascot-court { position: absolute; inset: auto 9px 4px; height: 28px; border: 2px solid #fff; border-radius: 5px; background: linear-gradient(90deg, transparent 47%, #fff 47% 49%, transparent 49% 51%, #fff 51% 53%, transparent 53%), linear-gradient(180deg, #bfeadf 46%, #fff 46% 53%, #bfeadf 53%); transform: skew(-20deg) rotate(-7deg); }
+.pickle-mascot-player { position: absolute; inset: 6px auto auto 26px; width: 90px; height: 95px; }
+.pickle-mascot-ball { position: absolute; inset: 3px 5px auto 6px; height: 79px; border: 2px solid #c1810b; border-radius: 50%; background:
+  radial-gradient(circle at 29% 24%, #be880e 0 3px, transparent 4px), radial-gradient(circle at 50% 14%, #be880e 0 3px, transparent 4px),
+  radial-gradient(circle at 70% 25%, #be880e 0 3px, transparent 4px), radial-gradient(circle at 30% 82%, #be880e 0 3px, transparent 4px),
+  radial-gradient(circle at 69% 82%, #be880e 0 3px, transparent 4px), radial-gradient(ellipse at 19% 58%, #fb8d6b 0 4px, transparent 6px),
+  radial-gradient(ellipse at 81% 58%, #fb8d6b 0 4px, transparent 6px), linear-gradient(145deg, #ffe56d 12%, #ffc926 63%, #ffb621); box-shadow: inset 3px 3px #fff5b9; }
+.pickle-mascot-eyes { position: absolute; left: 22px; top: 29px; width: 7px; height: 10px; border-radius: 50%; background: currentColor; box-shadow: 24px 0 currentColor; }
+.pickle-mascot-smile { position: absolute; left: 30px; top: 43px; width: 16px; height: 10px; border-radius: 0 0 13px 13px; background: currentColor; }
+.pickle-mascot-arm, .pickle-mascot-wave, .pickle-mascot-leg { position: absolute; border: 2px solid currentColor; background: #739df9; }
+.pickle-mascot-arm { top: 43px; left: -4px; width: 22px; height: 12px; border-radius: 12px; transform: rotate(-25deg); }
+.pickle-mascot-wave { top: 27px; right: 5px; width: 13px; height: 35px; border-radius: 12px; transform-origin: bottom center; transform: rotate(35deg); }
+.pickle-mascot-leg { left: 21px; bottom: 0; width: 15px; height: 27px; border-radius: 9px 9px 9px 3px; transform: rotate(17deg); }
+.pickle-mascot-leg + .pickle-mascot-leg { left: auto; right: 20px; border-radius: 9px 9px 3px 9px; transform: rotate(-17deg); }
+.pickle-mascot-sparkle { position: absolute; top: 2px; left: 6px; color: #4e65c8; font-size: 21px; }
+.pickle-mascot-sparkle + .pickle-mascot-sparkle { top: 39px; left: auto; right: 0; color: #26736e; font-size: 18px; }
+.pickle-mascot-speech { position: relative; flex: 1 1 192px; max-width: 320px; padding: 14px 15px; border: 1px solid #d3e6fc; border-radius: 17px; background: var(--paper); }
+.pickle-mascot-speech::before { position: absolute; top: 28px; left: -6px; width: 11px; height: 11px; border-left: inherit; border-top: inherit; background: var(--paper); content: ""; transform: rotate(-45deg); }
+.pickle-mascot-speech h3 { position: relative; font: 700 clamp(1.14rem, 2vw, 1.37rem)/1.12 var(--display); }
+.pickle-mascot-speech p { margin-top: 5px; color: var(--muted); font-size: .83rem; }
+@container (width < 348px) {
+  .pickle-mascot-speech { text-align: center; }
+  .pickle-mascot-speech::before { top: -6px; left: calc(50% - 5px); transform: rotate(45deg); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .pickle-mascot-player { animation: pickle-mascot-bounce 1.5s ease-in-out 3; }
+  .pickle-mascot-wave { animation: pickle-mascot-wave 1.5s ease-in-out 3; }
+}
+@keyframes pickle-mascot-bounce { 50% { transform: translateY(-6px) rotate(-4deg); } }
+@keyframes pickle-mascot-wave { 24%, 67% { transform: rotate(17deg); } 47% { transform: rotate(53deg); } }
 .load-error { display: flex; align-items: center; gap: 12px; justify-content: space-between; margin-bottom: 14px; padding: 8px 12px; border-radius: 10px; background: #fff1f3; color: #8f1b42; font-size: .85rem; }
 
 .filter-bar { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
@@ -234,7 +265,7 @@ textarea { resize: vertical; }
 .stepper button { display: grid; place-items: center; height: 38px; background: #f3f5ff; border: 0; border-radius: 9px; color: var(--blue-dark); }
 .stepper button:hover:not(:disabled) { background: #e4e9ff; }
 .dialog-stack .form-error { color: #8f1b42; background: #fff1f3; border-radius: 9px; padding: 8px 9px; font-size: .83rem; }
-.dialog-stack .sample-note { color: #4c5191; padding: 7px 9px; font-size: .79rem; background: #eff0ff; border-radius: 8px; }
+.dialog-stack .dialog-note { color: #4c5191; padding: 7px 9px; font-size: .79rem; background: #eff0ff; border-radius: 8px; }
 .toast { display: flex; align-items: center; gap: 9px; position: fixed; z-index: 8; right: 20px; bottom: 20px; padding: 10px 15px 10px 10px; color: #fff; background: #202952; border-radius: 12px; box-shadow: 0 7px 30px #171c4140; font-size: .9rem; font-weight: 750; }
 .toast span { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 8px; background: var(--yellow); color: #22284b; }
 

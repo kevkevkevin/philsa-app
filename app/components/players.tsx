@@ -61,7 +61,7 @@ function ClubSelect({ clubs, value, active, onChange }: { clubs: Club[]; value: 
         </option>)}
       </select>
     </label>
-    {selected?.joinPolicy === "approval" && value !== active && <p className="sample-note" id="club-join-policy-note">
+    {selected?.joinPolicy === "approval" && value !== active && <p className="dialog-note" id="club-join-policy-note">
       Saving sends a join request to the club’s chairman or creator.</p>}
   </>;
 }
@@ -324,7 +324,7 @@ export function PlayerProfile({ player, club, requestedClub, cancelClubRequest, 
 
   const skill = skillLevels.find((level) => level.value === player.skill_level);
   const requestedClubId = player.requested_club_id;
-  const upcoming = sessions.filter((session) => !session.sample && !session.endedAt && (session.joined || session.owned) && Date.parse(session.startsAt) > Date.now());
+  const upcoming = sessions.filter((session) => !session.endedAt && (session.joined || session.owned) && Date.parse(session.startsAt) > Date.now());
   const recaps = restriction ? [] : sessions.filter((session) => session.hasRecap);
 
   return (
@@ -486,7 +486,7 @@ export function ClubProfile({ club, player, restricted, join, upload, changed }:
         {club.id === foundingClub.id ? <img src="/images/philsa-mark.png" alt="" width={84} height={84} /> : <UsersRound size={42} />}
       </div>}
     {club.description && <p>{club.description}</p>}
-    {club.status && club.status !== "approved" && <p className="sample-note">{club.status === "pending" ? "This club will appear in the directory after approval." : "This club registration was rejected."}</p>}
+    {club.status && club.status !== "approved" && <p className="dialog-note">{club.status === "pending" ? "This club will appear in the directory after approval." : "This club registration was rejected."}</p>}
     {club.website && <a className="text-link" href={club.website} target="_blank" rel="noopener noreferrer"><ExternalLink size={16} /> Club website</a>}
     {(!club.status || club.status === "approved") && <div className="club-join-action">
       <p>{club.joinPolicy === "approval" ? "Chairman or creator approval required" : "Open membership"}</p>

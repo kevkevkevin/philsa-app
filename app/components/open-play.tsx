@@ -15,6 +15,27 @@ import type { Player } from "@/lib/players";
 import { CourtBoard } from "./court-board";
 import { SessionRecap } from "./open-play-recap";
 
+export function OpenPlayEmpty() {
+  return <div className="open-play-empty">
+    <div className="pickle-mascot" aria-hidden="true">
+      <span className="pickle-mascot-court" />
+      <span className="pickle-mascot-sparkle">✦</span>
+      <span className="pickle-mascot-sparkle">✧</span>
+      <div className="pickle-mascot-player">
+        <span className="pickle-mascot-arm" />
+        <span className="pickle-mascot-wave" />
+        <span className="pickle-mascot-leg" />
+        <span className="pickle-mascot-leg" />
+        <div className="pickle-mascot-ball"><span className="pickle-mascot-eyes" /><span className="pickle-mascot-smile" /></div>
+      </div>
+    </div>
+    <div className="pickle-mascot-speech">
+      <h3>No Open Play on the schedule yet!</h3>
+      <p>Check back soon and grab a spot when the next session opens.</p>
+    </div>
+  </div>;
+}
+
 export function SessionCard({ session, open, index }: { session: Session; open: () => void; index: number }) {
   const parts = sessionDateParts(session.startsAt);
   const spots = session.capacity - session.players.length;
@@ -26,7 +47,7 @@ export function SessionCard({ session, open, index }: { session: Session; open: 
           <span>{parts.month}</span><strong>{parts.day}</strong>
         </div>
         <div className="session-info">
-          <div className="session-title"><h3>{session.title}</h3>{session.sample && <span className="sample-label">Sample</span>}</div>
+          <div className="session-title"><h3>{session.title}</h3></div>
           <div className="session-meta"><MapPin size={15} /> {session.venue}{courtCount > 1 && ` · ${courtCount} courts`}</div>
           <div className="session-meta"><Clock3 size={15} /> {parts.weekday}, {jeddahTime(session.startsAt)}</div>
         </div>
@@ -191,7 +212,6 @@ export function SessionDetails({ session, player, profileLoading, needsAccount, 
 
   return (
     <div className="dialog-stack">
-      {session.sample && <p className="sample-note">This is a sample session you can try out.</p>}
       {session.endedAt && <p className="session-ended-note" role="status">Session ended {displayDate(session.endedAt)} at {jeddahTime(session.endedAt)}.</p>}
       {session.hasRecap && !restriction && <SessionRecap key={`${session.id}:${player?.id ?? "guest"}`} sessionId={session.id} />}
       <div className="location-line"><CalendarDays size={18} /><span>{displayDate(session.startsAt)} · {jeddahTime(session.startsAt)} · {session.duration} min</span></div>
@@ -200,7 +220,7 @@ export function SessionDetails({ session, player, profileLoading, needsAccount, 
       {session.notes && <p>{session.notes}</p>}
       <div className="session-facts">
         <div><small>Price per player</small><strong>{session.priceHalalas == null ? "Price not listed" : openPlayPrice(session.priceHalalas)}</strong></div>
-        {!!session.myJoinPoints || (!session.sample && !session.owned && (canJoin || (session.joined && !session.endedAt))) ?
+        {!!session.myJoinPoints || (!session.owned && (canJoin || (session.joined && !session.endedAt))) ?
           <div className="session-reward"><small>{session.myJoinPoints ? "Play reward earned" : "Finish a game to earn"}</small>
             <strong><Sparkles size={17} /> +{session.myJoinPoints || pointsPerOpenPlay} Battle Points</strong></div> : null}
       </div>
@@ -208,7 +228,7 @@ export function SessionDetails({ session, player, profileLoading, needsAccount, 
       <section className="session-court-board" aria-labelledby="session-courts-heading">
         <h3 id="session-courts-heading"><LayoutGrid size={17} /> Court board</h3>
         <CourtBoard courts={sessionCourts(session).map((name, index) => ({ name, match: matches.find((item) => item.sessionId === session.id && item.courtIndex === index) }))}
-          canManage={session.owned && !session.endedAt} canScore={canScore} ended={!!session.endedAt} loading={scoresLoading && !session.sample}
+          canManage={session.owned && !session.endedAt} canScore={canScore} ended={!!session.endedAt} loading={scoresLoading}
           open={openCourt} setUp={openCourt} />
       </section>
       <section className="form-panel session-roster" aria-labelledby="joined-players">
@@ -226,7 +246,7 @@ export function SessionDetails({ session, player, profileLoading, needsAccount, 
           {session.owned && <button className="button button-primary wide" type="button" onClick={manage}><LayoutGrid size={17} /> {session.endedAt ? "View host dashboard" : "Manage open play"}</button>}
           {session.owned && !session.endedAt && <EndSessionButton end={() => update("end")} disabled={pending} />}
           <div className="button-row">
-            {!session.sample && <button className="button button-secondary" type="button" onClick={share}><Share2 size={17} /> {shared ? "Link copied" : "Share session"}</button>}
+            <button className="button button-secondary" type="button" onClick={share}><Share2 size={17} /> {shared ? "Link copied" : "Share session"}</button>
             {!session.endedAt && (session.owned ? (
               <button className="button button-danger" type="button" disabled={pending} onClick={() => confirmCancel ? void change("cancel") : setConfirmCancel(true)}>
                 {confirmCancel ? "Confirm cancellation" : "Cancel session"}
@@ -235,14 +255,14 @@ export function SessionDetails({ session, player, profileLoading, needsAccount, 
           </div>
           {confirmCancel && !session.endedAt && <p className="form-error">Cancel this open play for all registered players?</p>}
         </div>
-      ) : canJoin && restriction ? <p className="sample-note">{restriction}</p> : canJoin ? (
+      ) : canJoin && restriction ? <p className="dialog-note">{restriction}</p> : canJoin ? (
         <div className="dialog-stack">
           {player && <p className="location-line">Joining as <strong>{player.display_name}</strong></p>}
           <button className="button button-primary wide" type="button" disabled={pending || profileLoading} onClick={player ? () => void change("join") : createProfile}>
             <UsersRound size={18} /> {pending ? "Joining…" : profileLoading ? "Loading your profile…" : player ? "Join open play" : needsAccount ? "Log in to join" : "Create a profile to join"}
           </button>
         </div>
-      ) : <p className="sample-note">{spots === 0 ? "All spots are filled." : "This session has already started."}</p>}
+      ) : <p className="dialog-note">{spots === 0 ? "All spots are filled." : "This session has already started."}</p>}
       <MapPreview query={mapQuery} link={session.mapUrl} name={session.venue} />
     </div>
   );

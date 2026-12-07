@@ -4,9 +4,10 @@ import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react"
 import {
   Award, Bell, CalendarDays, Check, CircleDot, House, MapPin, Map, Search, Smartphone, Target, UsersRound, UserRound, Play, Phone, List, Trophy,
 } from "lucide-react";
-import { googleMaps, sampleSessions, sessionCourts, venueMapUrl, venueQuery, type Session, type SessionAction, type SessionInput, type Venue } from "@/lib/play";
+import { sessionCourts, venueMapUrl, venueQuery, type Session, type SessionAction, type SessionInput, type Venue } from "@/lib/play";
+import { uuidPattern } from "@/lib/guest";
 import { Dialog, MapPreview, VenueDetails } from "./ui";
-import { HostForm, SessionCard, SessionDetails } from "./open-play";
+import { HostForm, OpenPlayEmpty, SessionCard, SessionDetails } from "./open-play";
 import { HostedMatch, PracticeScorekeeper } from "./match";
 import { LiveMatchBoard } from "./live-matches";
 import { useLiveMatches } from "@/hooks/use-live-matches";
@@ -55,7 +56,6 @@ type HostedSelection = { sessionId: string; courtIndex?: number; focusBattles?: 
 type CourtReturn = "hosted" | "session";
 
 const nameKey = "philsa.name.v1";
-const samplesKey = "philsa.samples.v1";
 const onboardingKey = "philsa.onboarding.seen.v1";
 
 function matchHash(selection: MatchSelection) {
@@ -137,7 +137,6 @@ export function Philsa({ today }: { today: string }) {
   const [view, setView] = useState<View>("home");
   const [overlay, setOverlay] = useState<Overlay | null>(null);
   const [sessions, setSessions] = useState<Session[]>([]);
-  const [samples, setSamples] = useState(() => sampleSessions(today));
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [venues, setVenues] = useState<Venue[]>([]);
@@ -153,8 +152,9 @@ export function Philsa({ today }: { today: string }) {
   const [courtReturn, setCourtReturn] = useState<CourtReturn>();
   const [matchLocation, setMatchLocation] = useState("");
   const [practice, setPractice] = useState(false);
-  const live = useLiveMatches(view === "match" || overlay?.type === "session",
-    overlay?.type === "session" && !overlay.id.startsWith("sample-") ? overlay.id : matchSelection?.sessionId, playerData.player?.id);
+  const focusedSessionId = overlay?.type === "session" ? overlay.id : matchSelection?.sessionId;
+  const live = useLiveMatches((view === "match" || overlay?.type === "session") && (!focusedSessionId || uuidPattern.test(focusedSessionId)),
+    focusedSessionId, playerData.player?.id);
   const [installPrompt, setInstallPrompt] = useState<InstallEvent | null>(null);
   const [installed, setInstalled] = useState(false);
   const firstRequest = useRef<Promise<Session[] | null> | null>(null);
@@ -272,11 +272,7 @@ export function Philsa({ today }: { today: string }) {
     syncRoute();
     try {
       const savedName = localStorage.getItem(nameKey);
-      const savedSamples = JSON.parse(localStorage.getItem(samplesKey) || "{}") as Record<string, string>;
       if (savedName) setName(savedName);
-      setSamples((current) => current.map((sample) => savedSamples[sample.id]
-        ? { ...sample, joined: true, players: [...sample.players, savedSamples[sample.id]] }
-        : sample));
     } catch { /* The app is usable with storage disabled. */ }
     setInstalled(window.matchMedia("(display-mode: standalone)").matches);
     window.addEventListener("hashchange", syncRoute);
@@ -529,22 +525,8 @@ export function Philsa({ today }: { today: string }) {
     if (action === "end") { await endSession(session.id); return; }
     const playerName = player?.display_name;
     if (action === "join" && !playerName) throw new Error("Create your player profile to join open play.");
-    let awardedPoints = 0;
-    if (session.sample) {
-      const revised = samples.map((sample) => {
-        if (sample.id !== session.id) return sample;
-        const players = sampleSessions(today).find((original) => original.id === sample.id)!.players;
-        return { ...sample, joined: action === "join", players: action === "join" ? [...players, playerName!] : players };
-      });
-      setSamples(revised);
-      try {
-        localStorage.setItem(samplesKey, JSON.stringify(Object.fromEntries(revised.filter((sample) => sample.joined)
-          .map((sample) => [sample.id, sample.players.at(-1)]))));
-      } catch { /* Storage is optional. */ }
-    } else {
-      ({ awardedPoints } = await changeSession({ action, id: session.id }));
-      if (action === "join" || action === "leave") setScoreRevision((revision) => revision + 1);
-    }
+    const { awardedPoints } = await changeSession({ action, id: session.id });
+    if (action === "join" || action === "leave") setScoreRevision((revision) => revision + 1);
     if (action === "join" && playerName) saveName(playerName);
     if (action === "cancel") close();
     setNotice(action === "join" ? awardedPoints ? `You’re on the list! +${awardedPoints} points.` : "You’re on the list!"
@@ -562,27 +544,23 @@ export function Philsa({ today }: { today: string }) {
     setInstallPrompt(null);
   }
 
-  const demoSessions = samples.map((sample, index) => {
-    const venue = venues[index] ?? venues[0];
-    return { ...sample, venue: venue?.name ?? "Jeddah demo venue", mapUrl: venue ? venueMapUrl(venue) : googleMaps("Pickleball courts in Jeddah") };
-  });
-  const allSessions = [...sessions, ...demoSessions];
   const openSessions = sessions.filter((session) => !session.endedAt);
-  const listedSessions = openSessions.length ? openSessions : demoSessions;
-  const activeSession = overlay?.type === "session" || overlay?.type === "battle-player" ? allSessions.find((session) => session.id === overlay.id) : undefined;
+  const activeSession = overlay?.type === "session" || overlay?.type === "battle-player" ? sessions.find((session) => session.id === overlay.id) : undefined;
   const battleRoster = (activeSession?.roster ?? []).flatMap<BattlePlayer>((entry) => entry.profileId
     ? [{ id: entry.profileId, name: entry.name, avatar: entry.avatar, username: entry.username, skill: entry.skill }] : []);
   const battleOpponent = overlay?.type === "battle-player" ? battleRoster.find((entry) => entry.id === overlay.playerId) : undefined;
   const activeClub = overlay?.type === "club-profile" ? clubs.find((club) => club.id === overlay.id) : undefined;
-  const matchSession = matchSelection ? allSessions.find((session) => session.id === matchSelection.sessionId) : undefined;
+  const matchSession = matchSelection ? sessions.find((session) => session.id === matchSelection.sessionId) : undefined;
   const matchCourtIndex = matchSession && matchSelection && matchSelection.courtIndex < sessionCourts(matchSession).length
     ? matchSelection.courtIndex : 0;
   const activeMatch = matchSession ? live.matches.find((match) => match.sessionId === matchSession.id && match.courtIndex === matchCourtIndex) : undefined;
   const location = matchSession?.venue || matchLocation;
-  const displayed = view === "home" ? listedSessions.slice(0, 2)
-    : filter === "mine" ? allSessions.filter((session) => session.joined || session.owned || session.hasRecap)
-      : filter === "beginner" ? listedSessions.filter((session) => session.level === "Beginner friendly" || session.level === "All levels")
-        : listedSessions;
+  const displayed = view === "home" ? openSessions.slice(0, 2)
+    : filter === "mine" ? sessions.filter((session) => session.joined || session.owned || session.hasRecap)
+      : filter === "beginner" ? openSessions.filter((session) => session.level === "Beginner friendly" || session.level === "All levels")
+        : openSessions;
+  const sessionError = loadError && <div className="load-error" role="alert"><span>{loadError}</span><button className="text-link" type="button" onClick={() => void refresh()}>Try again</button></div>;
+  const sessionLoading = <p className="empty" role="status">Loading sessions…</p>;
 
   return (
     <div className="app-shell">
@@ -630,8 +608,10 @@ export function Philsa({ today }: { today: string }) {
             </div>
             <div className="home-grid">
               <section aria-labelledby="home-sessions">
-                <div className="section-heading"><div><h2 id="home-sessions">Upcoming open play</h2><p>Grab a spot and get on court.</p></div><button className="text-link" type="button" onClick={() => go("open-play")}>View all</button></div>
-                <div className="session-list">{displayed.map((session, index) => <SessionCard key={session.id} session={session} open={() => openSession(session.id)} index={index} />)}</div>
+                <div className="section-heading"><div><h2 id="home-sessions">Upcoming open play</h2>{displayed.length > 0 && <p>Grab a spot and get on court.</p>}</div><button className="text-link" type="button" onClick={() => { setFilter("upcoming"); go("open-play"); }}>View all</button></div>
+                {sessionError}
+                {displayed.length ? <div className="session-list">{displayed.map((session, index) => <SessionCard key={session.id} session={session} open={() => openSession(session.id)} index={index} />)}</div>
+                  : loading ? sessionLoading : !loadError && <OpenPlayEmpty />}
               </section>
               <section aria-labelledby="home-courts">
                 <div className="section-heading"><div><h2 id="home-courts">Courts in Jeddah</h2><p>Find a place to play.</p></div><button className="text-link" type="button" onClick={() => go("courts")}>View courts</button></div>
@@ -651,12 +631,13 @@ export function Philsa({ today }: { today: string }) {
                   else { setFilter(value); if (filter === "hosted") go("open-play"); }
                 }}>{label}</button>)}
             </div>
-            {loadError && <div className="load-error" role="alert"><span>{loadError}</span><button className="text-link" type="button" onClick={() => void refresh()}>Try again</button></div>}
+            {filter !== "hosted" && sessionError}
             {filter === "hosted" ? <HostedPlayList manage={manageHosted} create={() => requestHost()} /> :
               displayed.length > 0 ? <div className="session-list open-play-grid">
               {displayed.map((session, index) => <SessionCard key={session.id} session={session} open={() => openSession(session.id)} index={index} />)}
-            </div> : <div className="empty"><CalendarDays size={26} /><h3>{loading ? "Loading sessions…" : filter === "mine" ? "Your sessions will appear here" : "No sessions at this level"}</h3>
-              {!loading && <button className="button button-secondary" type="button" onClick={() => setFilter("upcoming")}>Browse upcoming play</button>}</div>}
+            </div> : loading ? sessionLoading : !loadError && (openSessions.length === 0 && filter !== "mine" ? <OpenPlayEmpty /> :
+              <div className="empty"><CalendarDays size={26} /><h3>{filter === "mine" ? "Your sessions will appear here" : "No sessions at this level"}</h3>
+                <button className="button button-secondary" type="button" onClick={() => setFilter("upcoming")}>Browse upcoming play</button></div>)}
           </section>)}
           {view === "courts" && <CourtDirectory venues={venues} loading={courtsLoading} error={courtsError} retry={() => void refreshCourts()}
             open={(venue) => setOverlay({ type: "court", venue })} />}
@@ -716,7 +697,7 @@ export function Philsa({ today }: { today: string }) {
       {overlay?.type === "battle-player" && <Dialog key={`battle-player:${overlay.playerId}`} title={battleOpponent?.name ?? "Player profile"}
         description={activeSession?.title} onClose={() => openSession(overlay.id)}>
         {activeSession && battleOpponent ? <BattlePlayerProfile person={battleOpponent} viewerId={battleViewer} roster={battleRoster}
-          sessionId={activeSession.id} balance={battles.current?.balance} canInvite={activeSession.joined && !activeSession.endedAt && !activeSession.sample}
+          sessionId={activeSession.id} balance={battles.current?.balance} canInvite={activeSession.joined && !activeSession.endedAt}
           offer={async (input) => { await battles.change(input); openSession(activeSession.id); setNotice("Points Battle invitations sent."); }} />
           : <p>This player’s roster profile is unavailable.</p>}
       </Dialog>}
