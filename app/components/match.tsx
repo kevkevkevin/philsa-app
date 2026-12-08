@@ -224,8 +224,9 @@ export function ScorePanel({ match, venue, court, editable, canManage = editable
   </div>;
 }
 
-function ManualScoreForm({ match, pending, save, close }: {
+export function ManualScoreForm({ match, pending, save, close, note }: {
   match: LiveMatch; pending: boolean; save: (entry: ScoreEntry, version: number) => void; close: () => void;
+  note?: string;
 }) {
   const draft = () => ({ a: String(match.state.score[0]), b: String(match.state.score[1]), server: match.state.server, turn: match.state.turn, version: match.version });
   const [initial, setInitial] = useState(draft);
@@ -245,7 +246,7 @@ function ManualScoreForm({ match, pending, save, close }: {
 
   return <form key={initial.version} className="form-panel dialog-stack manual-score-form" onSubmit={submit}>
     <h3>Enter score</h3>
-    <p>Games go to {match.setup.target}, win by two. Entering a winning score finishes the game.</p>
+    <p>{note ?? `Games go to ${match.setup.target}, win by two. Entering a winning score finishes the game.`}</p>
     <div className="field-pair">
       <label>Team A points<input name="score-a" type="number" inputMode="numeric" min={0} max={9999} defaultValue={initial.a} required /></label>
       <label>Team B points<input name="score-b" type="number" inputMode="numeric" min={0} max={9999} defaultValue={initial.b} required /></label>

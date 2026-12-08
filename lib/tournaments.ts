@@ -1,5 +1,6 @@
-import { gameWinner, targets, type DoublesSetup, type Score } from "./side-out";
+import { gameWinner, playerTeam, readScoreEntry, scoreGame, targets, type DoublesSetup, type PlayerIndex, type Score, type ScoreEntry, type ScoreEvent, type Team } from "./side-out";
 import { uuidPattern } from "./guest";
+import type { LiveMatch } from "./live-matches";
 
 export const tournamentFormats = { "round-robin": "Round robin", "single-elimination": "Single elimination" } as const;
 export const maxTournamentPairs = 16;
@@ -11,19 +12,32 @@ export type TournamentEntryMode = "clubs" | "teams";
 export type TournamentGroup = { id: number; name: string; clubId?: string };
 export type TournamentEntries = { mode: TournamentEntryMode; groups: TournamentGroup[] };
 export type TournamentClub = { id: string; name: string; city: string };
+export type TournamentOfficial = { id: string; name: string; username: string };
+export type TournamentCourtScorer = { court: string; name: string; playerId?: string };
+type TournamentScoring = { start: Pick<DoublesSetup["start"], "score" | "server" | "receiver">; events: ScoreEvent[] };
 export type TournamentMatch = {
   id: number; round: number; teams: [number | null, number | null]; from?: [number, number];
   status: "waiting" | "live" | "final" | "bye"; court: string; score: Score;
   startedAt: string | null; finishedAt: string | null; winner: number | null;
+  scoring?: TournamentScoring; revision?: number;
 };
 export type TournamentOverview = { title: string; venue: string; format: TournamentFormat; target: DoublesSetup["target"] };
 export type TournamentSetup = TournamentOverview & { teams: TournamentTeam[]; entries?: TournamentEntries };
 export type TournamentSummary = Omit<TournamentOverview, "target"> & {
   id: string; status: TournamentStatus; startedAt: string | null; endedAt: string | null; version: number;
 };
-export type Tournament = TournamentSummary & Pick<TournamentSetup, "target" | "teams" | "entries"> & { matches: TournamentMatch[] };
+export type Tournament = TournamentSummary & Pick<TournamentSetup, "target" | "teams" | "entries"> & {
+  matches: TournamentMatch[]; courtScorers?: TournamentCourtScorer[]; scoringCourts?: string[];
+};
 export type TournamentFeed = { tournaments: TournamentSummary[]; tournament: Tournament | null };
 export type TournamentEntrant = { name: string; username: string; club: string };
+export type TournamentStartAction = { action: "start-match"; matchId: number; matchVersion: number; court: string; server: PlayerIndex; receiver: PlayerIndex };
+export type TournamentScoreAction = { matchId: number; matchVersion: number } & (
+  { action: "rally"; winner: Team } | { action: "set-score"; entry: ScoreEntry } | { action: "undo" | "finish-match" }
+);
+export function isTournamentScoreAction(action: unknown) {
+  return action === "rally" || action === "set-score" || action === "undo" || action === "save-score" || action === "finish-match";
+}
 
 export class TournamentProblem extends Error {
   constructor(message: string, readonly status = 400) { super(message); }
@@ -33,6 +47,36 @@ function field(value: unknown, limit: number, label: string, optional = false) {
   const cleaned = typeof value === "string" ? value.trim().replace(/\s+/g, " ") : "";
   if (cleaned.length > limit || (!optional && !cleaned)) throw new TournamentProblem(`Enter ${label} of up to ${limit} characters.`);
   return cleaned;
+}
+
+export const readTournamentCourt = (value: unknown) => field(value, 40, "a court name");
+export const tournamentCourtKey = (court: string) => court.toLowerCase();
+export function tournamentCourtScorer(tournament: Tournament, court: string) {
+  return tournament.courtScorers?.find((entry) => tournamentCourtKey(entry.court) === tournamentCourtKey(court));
+}
+export function tournamentCourtNames(tournament: Tournament) {
+  return [...new Set([...(tournament.courtScorers ?? []).map(({ court }) => court), ...tournament.matches.flatMap(({ court }) => court ? [court] : [])])];
+}
+
+export function tournamentLineup(tournament: Tournament, match: TournamentMatch): DoublesSetup["players"] | undefined {
+  const first = tournament.teams.find(({ id }) => id === match.teams[0]);
+  const second = tournament.teams.find(({ id }) => id === match.teams[1]);
+  if (first && second) return [first.players[0].name, first.players[1].name, second.players[0].name, second.players[1].name];
+}
+
+function scoringFor(match: TournamentMatch): TournamentScoring {
+  return match.scoring ?? { start: { score: match.score, server: 0, receiver: 2 }, events: [] };
+}
+
+export function tournamentCourtMatch(tournament: Tournament, match: TournamentMatch): LiveMatch | undefined {
+  const players = tournamentLineup(tournament, match);
+  if (!players || !match.startedAt) return;
+  const { events, start } = scoringFor(match);
+  const setup: DoublesSetup = { players, target: tournament.target, start: { ...start, turn: 2, side: "right" } };
+  return { id: `${tournament.id}:${match.id}`, sessionId: tournament.id, courtIndex: 0, setup, state: scoreGame(setup, events),
+    rallyCount: events.filter((event) => typeof event === "number").length, version: match.revision ?? 0,
+    updatedAt: match.finishedAt ?? match.startedAt, ended: match.status === "final" || tournament.status !== "live",
+    lastChange: events.length ? typeof events.at(-1) === "number" ? "rally" : "manual-score" : undefined };
 }
 
 export function readTournamentOverview(input: unknown): TournamentOverview {
@@ -150,31 +194,56 @@ export function updateTournamentMatch(tournament: Tournament, data: Record<strin
   let changed: TournamentMatch;
   if (data.action === "start-match") {
     if (match.status !== "waiting") throw new TournamentProblem("This match has already started.", 409);
-    const court = field(data.court, 40, "a court name");
+    const name = readTournamentCourt(data.court);
+    const court = tournamentCourtScorer(tournament, name)?.court ?? name;
     if (tournament.matches.some((other) => other.status === "live" && other.teams.some((team) => match.teams.includes(team)))) {
       throw new TournamentProblem("A pair is already playing another match.", 409);
     }
-    if (tournament.matches.some((other) => other.status === "live" && other.court.toLowerCase() === court.toLowerCase())) {
+    if (tournament.matches.some((other) => other.status === "live" && tournamentCourtKey(other.court) === tournamentCourtKey(court))) {
       throw new TournamentProblem("This court already has a live match.", 409);
     }
-    changed = { ...match, status: "live", court, startedAt: now };
+    const server = data.server === undefined ? 0 : data.server;
+    const receiver = data.receiver === undefined ? 2 : data.receiver;
+    const validSeat = (value: unknown): value is PlayerIndex => value === 0 || value === 1 || value === 2 || value === 3;
+    if (!validSeat(server) || !validSeat(receiver) || playerTeam(server) === playerTeam(receiver)) {
+      throw new TournamentProblem("Choose a first server and a receiver from opposite pairs.");
+    }
+    changed = { ...match, status: "live", court, startedAt: now, scoring: { start: { score: [0, 0], server, receiver }, events: [] } };
   } else {
     if (match.status !== "live") throw new TournamentProblem("Start the match before recording a score.", 409);
-    const input = data.score;
-    if (!Array.isArray(input) || input.length !== 2 || input.some((point) => !Number.isInteger(point) || point < 0 || point > 999)) {
-      throw new TournamentProblem("Enter two whole-number scores from 0 to 999.");
-    }
-    const score: Score = [input[0], input[1]];
-    const side = gameWinner(score, tournament.target);
-    if (side !== null && score[side] !== Math.max(tournament.target, score[1 - side] + 2)) {
-      throw new TournamentProblem("Enter the score at the first winning point.");
-    }
-    if (data.action === "finish-match") {
-      if (side === null) throw new TournamentProblem(`A winning pair must reach ${tournament.target} and lead by two.`);
-      changed = { ...match, score, status: "final", winner: match.teams[side], finishedAt: now };
-    } else changed = { ...match, score };
+    changed = applyTournamentScore(tournament, match, data, now);
   }
+  changed.revision = (match.revision ?? 0) + 1;
   return advanceBracket(tournament.matches.map((row) => row.id === changed.id ? changed : row));
+}
+
+function applyTournamentScore(tournament: Tournament, match: TournamentMatch, data: Record<string, unknown>, now: string): TournamentMatch {
+  const court = tournamentCourtMatch(tournament, match);
+  if (!court) throw new TournamentProblem("The match lineup is unavailable.", 409);
+  const { start, events: previous } = scoringFor(match);
+  const events = [...previous];
+  const legacyScore = data.action === "save-score" || (data.action === "finish-match" && data.score !== undefined);
+  if (data.action === "undo") {
+    if (!events.length) throw new TournamentProblem("There are no score changes to undo.", 409);
+    events.pop();
+  } else if (data.action === "rally") {
+    if (data.winner !== 0 && data.winner !== 1) throw new TournamentProblem("Choose the pair that won the rally.");
+    if (gameWinner(court.state.score, tournament.target) !== null) throw new TournamentProblem("A pair has won. Confirm the result or undo the last rally.", 409);
+    events.push(data.winner);
+  } else if (data.action === "set-score" || legacyScore) {
+    try {
+      events.push(readScoreEntry(legacyScore ? { ...court.state, score: data.score } : data.entry, tournament.target));
+    } catch (error) { throw new TournamentProblem(error instanceof Error ? error.message : "Check the score."); }
+  }
+  if (events.length > 3000) throw new TournamentProblem("This match has reached its score entry limit.", 409);
+  const state = scoreGame(court.setup, events);
+  const { score, server, turn } = state;
+  if (data.action === "finish-match") {
+    const side = gameWinner(score, tournament.target);
+    if (side === null) throw new TournamentProblem(`A winning pair must reach ${tournament.target} and lead by two.`);
+    return { ...match, score, status: "final", winner: match.teams[side], finishedAt: now, scoring: { start, events: [{ score, server, turn }] } };
+  }
+  return { ...match, score, scoring: { start, events } };
 }
 
 export function pairStats(tournament: Tournament) {

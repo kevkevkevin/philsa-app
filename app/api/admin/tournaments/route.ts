@@ -1,8 +1,8 @@
 import { getDatabase } from "@/db/runtime";
 import { adminIdentity } from "@/lib/admin-auth";
 import { isAppJson, uuidPattern } from "@/lib/guest";
-import { createTournament, modifyTournament, tournamentClubs, tournamentEntrants, tournamentFeed } from "@/lib/tournament-storage";
-import { TournamentProblem } from "@/lib/tournaments";
+import { createTournament, modifyTournament, scoreTournamentMatch, tournamentClubs, tournamentEntrants, tournamentFeed, tournamentOfficials } from "@/lib/tournament-storage";
+import { isTournamentScoreAction, TournamentProblem } from "@/lib/tournaments";
 
 export const dynamic = "force-dynamic";
 const headers = { "Cache-Control": "no-store" };
@@ -20,6 +20,7 @@ export async function GET(request: Request) {
     if (!await adminIdentity(db, request)) throw new TournamentProblem("Sign in as a PHILSA administrator.", 403);
     const params = new URL(request.url).searchParams;
     if (params.has("clubs")) return Response.json({ clubs: await tournamentClubs(db) }, { headers });
+    if (params.has("scorers")) return Response.json({ scorers: await tournamentOfficials(db, (params.get("scorers") ?? "").trim().slice(0, 70)) }, { headers });
     if (params.has("players")) {
       const club = params.get("club");
       if (club !== null && !uuidPattern.test(club)) throw new TournamentProblem("Choose a valid club.");
@@ -42,6 +43,9 @@ export async function POST(request: Request) {
     const body = await request.json().catch(() => null) as Record<string, unknown> | null;
     if (body?.action === "create") return Response.json({ tournament: await createTournament(db, body.setup) }, { status: 201, headers });
     const { id, version } = body ?? {};
+    if (body && typeof id === "string" && uuidPattern.test(id) && (body.action === "start-match" || isTournamentScoreAction(body.action)) && body.matchVersion !== undefined) {
+      return Response.json({ tournament: await scoreTournamentMatch(db, id, body) }, { headers });
+    }
     if (!body || typeof id !== "string" || !uuidPattern.test(id) || typeof version !== "number" || !Number.isSafeInteger(version) || version < 0) {
       throw new TournamentProblem("Choose a valid tournament and revision.");
     }
