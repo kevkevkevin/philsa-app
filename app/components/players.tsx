@@ -5,7 +5,7 @@ import { CalendarDays, Check, ChevronRight, CircleDot, ExternalLink, ImagePlus, 
 import { loadMatchHistory } from "@/hooks/use-player-data";
 import type { PersonalProgressState } from "@/hooks/use-personal-progress";
 import { displayDate, jeddahTime, sessionCourtLabel, type Session } from "@/lib/play";
-import { bannerMimeTypes, bannerUploadLimit } from "@/lib/club-banners";
+import { clubBannerSize } from "@/lib/club-banners";
 import { foundingClub } from "@/lib/clubs";
 import { playerPhotoSourceTypes } from "@/lib/player-photo";
 import { preparePlayerPhoto } from "@/lib/prepare-player-photo";
@@ -15,6 +15,7 @@ import { AchievementShelf } from "./achievements";
 import { PlayerPortrait } from "./player-art";
 import { ClubPeople } from "./club-people";
 import { ClubMembership, JoinPolicyOptions } from "./club-membership";
+import { ImageUploadForm } from "./image-upload-form";
 
 type ProfileDraft = Omit<PlayerFields, "username">;
 type SavePlayer = (values: ProfileDraft & { username?: string }) => Promise<void>;
@@ -66,6 +67,15 @@ function ClubSelect({ clubs, value, active, onChange }: { clubs: Club[]; value: 
     {selected?.joinPolicy === "approval" && value !== active && <p className="dialog-note" id="club-join-policy-note">
       Saving sends a join request to the club’s chairman or creator.</p>}
   </>;
+}
+
+function ClubBanner({ club, decorative = false }: { club: Club; decorative?: boolean }) {
+  const [failed, setFailed] = useState(false);
+  if (club.bannerUrl && !failed) return <img className="club-banner" src={club.bannerUrl} alt={decorative ? "" : `${club.name} banner`}
+    loading="lazy" onError={() => setFailed(true)} />;
+  return <span className="club-banner club-banner-placeholder" aria-hidden="true">
+    {club.id === foundingClub.id ? <img src="/images/philsa-mark.png" alt="" width={84} height={84} /> : <UsersRound size={32} />}
+  </span>;
 }
 
 export function Onboarding({ name, clubs, initialClub, signedIn, save, skip }: { name: string; clubs: Club[]; initialClub?: string; signedIn: boolean; save: SavePlayer; skip: () => void }) {
@@ -398,8 +408,10 @@ export function PlayerProfile({ player, club, requestedClub, cancelClubRequest, 
         </section>
         <section className="form-panel profile-panel">
           <h2><UsersRound size={19} /> My club</h2>
-          {club ? <div className="profile-club"><span className="mini-icon"><UsersRound size={19} /></span><div>
-            <button className="text-link" type="button" onClick={() => openClub(club)}>{club.name}<ChevronRight size={15} /></button><p>{club.city}, Saudi Arabia</p></div></div>
+          {club ? <button className="club-card-link profile-club-link" type="button" onClick={() => openClub(club)} aria-label={`View club ${club.name}`}>
+            <ClubBanner key={club.bannerUrl} club={club} decorative />
+            <strong className="club-card-title">{club.name}<ChevronRight size={15} /></strong><small>{club.city}, Saudi Arabia</small>
+          </button>
             : !player.requested_club_id && <p className="profile-empty">Choose a club from the directory when you’re ready.</p>}
           {requestedClubId && player.club_request_status && <MyClubRequest key={requestedClubId} club={requestedClub}
             status={player.club_request_status} cancel={canEdit ? () => cancelClubRequest(requestedClubId) : undefined} />}
@@ -466,10 +478,9 @@ export function ClubDirectory({ clubs, player, restriction, error, retry, regist
       {error && <div className="load-error" role="alert"><span>{error}</span><button type="button" className="text-link" onClick={retry}>Try again</button></div>}
       {selectionError && <p className="load-error" role="alert">{selectionError}</p>}
       <div className="directory-grid club-grid">
-        {filtered.map((club, index) => <article className="form-panel club-card" key={club.id}>
+        {filtered.map((club) => <article className="form-panel club-card" key={club.id}>
           <h2><button className="club-card-link" type="button" onClick={() => open(club)} aria-label={`View club ${club.name}`}>
-            {club.bannerUrl ? <img className="club-banner" src={club.bannerUrl} alt="" loading="lazy" /> :
-              <span className={`mini-icon mini-${index % 2}`}><UsersRound size={21} /></span>}
+            <ClubBanner key={club.bannerUrl} club={club} decorative />
             <span className="club-card-title">{club.name}<ChevronRight size={18} /></span>
           </button></h2><p className="club-location"><MapPin size={15} /> {club.city}, Saudi Arabia</p>
           {club.description && <p>{club.description}</p>}
@@ -489,10 +500,6 @@ export function ClubDirectory({ clubs, player, restriction, error, retry, regist
 export function ClubProfile({ club, player, restricted, join, upload, changed }: {
   club: Club; player: Player | null; restricted: boolean; join: () => Promise<void>; upload: (file: File) => Promise<void>; changed: () => void;
 }) {
-  const [file, setFile] = useState<File | null>(null);
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState("");
-  const [status, setStatus] = useState("");
   const [joining, setJoining] = useState(false);
   const [joinError, setJoinError] = useState("");
   const [rosterRevision, setRosterRevision] = useState(0);
@@ -507,27 +514,8 @@ export function ClubProfile({ club, player, restricted, join, upload, changed }:
     finally { setJoining(false); }
   }
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!file) return;
-    const form = event.currentTarget;
-    setPending(true);
-    setError("");
-    setStatus("");
-    try {
-      await upload(file);
-      form.reset();
-      setFile(null);
-      setStatus("Club banner saved.");
-    } catch (cause) { setError(cause instanceof Error ? cause.message : "The banner couldn’t be uploaded."); }
-    finally { setPending(false); }
-  }
-
   return <div className="dialog-stack">
-    {club.bannerUrl ? <img className="club-banner" src={club.bannerUrl} alt={`${club.name} banner`} />
-      : <div className="club-banner club-banner-placeholder" aria-hidden="true">
-        {club.id === foundingClub.id ? <img src="/images/philsa-mark.png" alt="" width={84} height={84} /> : <UsersRound size={42} />}
-      </div>}
+    <ClubBanner key={club.bannerUrl} club={club} />
     {club.description && <p>{club.description}</p>}
     {club.status && club.status !== "approved" && <p className="dialog-note">{club.status === "pending" ? "This club will appear in the directory after approval." : "This club registration was rejected."}</p>}
     {club.website && <a className="text-link" href={club.website} target="_blank" rel="noopener noreferrer"><ExternalLink size={16} /> Club website</a>}
@@ -536,23 +524,11 @@ export function ClubProfile({ club, player, restricted, join, upload, changed }:
       <ClubJoinAction club={club} player={player} restricted={restricted} pending={joining} disabled={joining} join={() => void choose()} />
       {joinError && <p className="form-error" role="alert">{joinError}</p>}
     </div>}
-    {club.owned && <details className="club-banner-tools">
+    {club.managesMembership && !restricted && <details className="club-banner-tools">
       <summary>Manage banner</summary>
-      <form className="dialog-stack" onSubmit={submit}>
-        <label>Banner image <small>JPEG, PNG or WebP · 4 MB max</small>
-          <input type="file" name="banner" accept={bannerMimeTypes.join(",")} onChange={(event) => {
-            const selected = event.target.files?.[0] ?? null;
-            setFile(null);
-            setStatus("");
-            if (selected && (selected.size > bannerUploadLimit || !bannerMimeTypes.some((type) => type === selected.type))) {
-              setError("Choose a JPEG, PNG or WebP image up to 4 MB.");
-            } else { setError(""); setFile(selected); }
-          }} />
-        </label>
-        <button className="button button-primary wide" disabled={!file || pending}><ImagePlus size={18} /> {pending ? "Uploading…" : club.bannerUrl ? "Replace banner" : "Upload banner"}</button>
-        {error && <p className="form-error" role="alert">{error}</p>}
-        {status && <p role="status">{status}</p>}
-      </form>
+      <ImageUploadForm label="Banner image" action={club.bannerUrl ? "Replace banner" : "Upload banner"} success="Club banner saved."
+        previewClass="club-banner" upload={upload}
+        help={`Recommended size ${clubBannerSize.width} × ${clubBannerSize.height} px (3:1). The preview shows how the banner will be cropped.`} />
     </details>}
     {club.managesMembership && <ClubMembership club={club} changed={refreshRoster} />}
     <ClubPeople club={club} revision={rosterRevision} changed={changed} />

@@ -27,7 +27,7 @@ export type TournamentSummary = Omit<TournamentOverview, "target"> & {
   id: string; status: TournamentStatus; startedAt: string | null; endedAt: string | null; version: number;
 };
 export type Tournament = TournamentSummary & Pick<TournamentSetup, "target" | "teams" | "entries"> & {
-  matches: TournamentMatch[]; courtScorers?: TournamentCourtScorer[]; scoringCourts?: string[];
+  matches: TournamentMatch[]; courtScorers?: TournamentCourtScorer[]; scoringCourts?: string[]; winnerPhotos?: Record<number, string>;
 };
 export type TournamentFeed = { tournaments: TournamentSummary[]; tournament: Tournament | null };
 export type TournamentEntrant = { name: string; username: string; club: string };

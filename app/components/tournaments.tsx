@@ -6,9 +6,11 @@ import { displayDate, jeddahTime } from "@/lib/play";
 import { durationLabel, matchSeconds, pairStats, tournamentCourtKey, tournamentCourtMatch, tournamentCourtScorer, tournamentFormats, tournamentWinners,
   type Tournament, type TournamentFeed, type TournamentMatch, type TournamentScoreAction, type TournamentSummary, type TournamentTeam } from "@/lib/tournaments";
 import { positions } from "@/lib/side-out";
+import { tournamentWinnerPhotoUrl } from "@/lib/tournament-photos";
 import { CourtFace } from "./court-board";
 import { TournamentScorekeeper } from "./tournament-scorekeeper";
 import { Dialog } from "./ui";
+import { ImageUploadForm } from "./image-upload-form";
 
 export async function tournamentRequest<T>(path: string, signal?: AbortSignal, body?: object) {
   const response = await fetch(path, body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }
@@ -61,6 +63,24 @@ function Pair({ team, fallback }: { team?: TournamentTeam; fallback?: string }) 
   </div>;
 }
 
+function WinnerPhoto({ src, name }: { src?: string; name: string }) {
+  const [failed, setFailed] = useState(false);
+  return src && !failed ? <img className="tournament-winner-photo" src={src} alt={`${name}, tournament champions`} onError={() => setFailed(true)} /> :
+    <div className="tournament-winner-photo tournament-winner-placeholder" aria-hidden="true"><Trophy size={48} /></div>;
+}
+
+function CompletedPairStats({ stats }: { stats: ReturnType<typeof pairStats> }) {
+  return <section className="tournament-final-stats" aria-label="Pair stats">
+    <h3>Pair stats</h3>
+    <div className="tournament-pair-stats-grid">{stats.map(({ team, wins, losses, scored, allowed, seconds }) => <article className="tournament-pair-stat" key={team.id} aria-label={team.name}>
+      <Pair team={team} />
+      <dl><div><dt>Played</dt><dd>{wins + losses}</dd></div><div><dt>Wins</dt><dd>{wins}</dd></div><div><dt>Losses</dt><dd>{losses}</dd></div>
+        <div><dt>Points for</dt><dd>{scored}</dd></div><div><dt>Points against</dt><dd>{allowed}</dd></div><div><dt>Point diff.</dt><dd>{scored - allowed}</dd></div>
+        <div><dt>Time played</dt><dd>{durationLabel(seconds)}</dd></div></dl>
+    </article>)}</div>
+  </section>;
+}
+
 function MatchCard({ match, teams, now, action }: {
   match: TournamentMatch; teams: TournamentTeam[]; now: number; action?: ReactNode;
 }) {
@@ -81,13 +101,15 @@ function MatchCard({ match, teams, now, action }: {
   </article>;
 }
 
-export function TournamentBoard({ tournament, onMatch, onCourt, canScore, preview = false }: {
+export function TournamentBoard({ tournament, onMatch, onCourt, canScore, uploadWinnerPhoto, preview = false }: {
   tournament: Tournament; onMatch?: (match: TournamentMatch) => void; onCourt?: (match: TournamentMatch) => void;
-  canScore?: (match: TournamentMatch) => boolean; preview?: boolean;
+  canScore?: (match: TournamentMatch) => boolean; uploadWinnerPhoto?: (teamId: number, file: File) => Promise<void>; preview?: boolean;
 }) {
   const showLive = tournament.status === "live" && Boolean(onCourt);
-  const [tab, setTab] = useState<"live" | "bracket" | "stats">(showLive && !onMatch ? "live" : "bracket");
-  const activeTab = tab === "live" && !showLive ? "bracket" : tab;
+  const completed = tournament.status === "completed";
+  const [selection, setSelection] = useState<{ status: Tournament["status"]; tab: "live" | "bracket" | "stats" }>();
+  const activeTab = selection?.status === tournament.status ? selection.tab : completed ? "stats" : showLive && !onMatch ? "live" : "bracket";
+  const setTab = (tab: "live" | "bracket" | "stats") => setSelection({ status: tournament.status, tab });
   const [now, setNow] = useState(() => Date.now());
   const liveMatches = tournament.status === "live" ? tournament.matches.filter(({ status }) => status === "live") : [];
   const hasLiveMatch = liveMatches.length > 0;
@@ -103,12 +125,26 @@ export function TournamentBoard({ tournament, onMatch, onCourt, canScore, previe
   const live = tournament.status === "live";
 
   return <div className="tournament-board">
-    {winners.length > 0 && <section className="tournament-champion" aria-label="Tournament winners"><Trophy size={32} aria-hidden="true" />
-      <div><h2>{winners.length === 1 ? "Tournament champions" : "Joint champions"}</h2>{winners.map((team) => <Pair key={team.id} team={team} />)}</div></section>}
+    {winners.length > 0 && <section className="tournament-champion" aria-label="Tournament winners">
+      <h2><Trophy size={23} aria-hidden="true" /> {winners.length === 1 ? "Tournament champions" : "Joint champions"}</h2>
+      <div className="tournament-winners-grid">{winners.map((team) => {
+        const version = tournament.winnerPhotos?.[team.id];
+        const image = version ? tournamentWinnerPhotoUrl(tournament.id, team.id, version) : undefined;
+        return <article key={team.id} className="tournament-winner-card" aria-label={team.name}>
+          <WinnerPhoto key={image} src={image} name={team.name} />
+          <Pair team={team} />
+          {uploadWinnerPhoto && <details className="club-banner-tools">
+            <summary>{image ? "Replace winner photo" : "Add winner photo"}</summary>
+            <ImageUploadForm label={`Winner photo for ${team.name}`} action={image ? "Replace photo" : "Upload winner photo"}
+              success="Winner photo published." previewClass="tournament-winner-photo" upload={(file) => uploadWinnerPhoto(team.id, file)} />
+          </details>}
+        </article>;
+      })}</div>
+    </section>}
     {!preview && <div className="tabs" role="group" aria-label="Tournament view">
       {showLive && <button className="tab" type="button" aria-pressed={activeTab === "live"} onClick={() => setTab("live")}>Live scores</button>}
       <button className="tab" type="button" aria-pressed={activeTab === "bracket"} onClick={() => setTab("bracket")}>{elimination ? "Bracket" : "Match schedule"}</button>
-      <button className="tab" type="button" aria-pressed={activeTab === "stats"} onClick={() => setTab("stats")}>{elimination ? "Pair stats" : "Standings"}</button>
+      <button className="tab" type="button" aria-pressed={activeTab === "stats"} onClick={() => setTab("stats")}>{elimination || completed ? "Pair stats" : "Standings"}</button>
     </div>}
     {activeTab === "live" ? liveMatches.length ? <div className="court-board-grid" aria-label="Live tournament matches">
       {liveMatches.map((match) => {
@@ -138,7 +174,7 @@ export function TournamentBoard({ tournament, onMatch, onCourt, canScore, previe
           now={tournament.status === "cancelled" && tournament.endedAt ? Date.parse(tournament.endedAt) : now} action={onMatch && live && (match.status === "live" || (match.status === "waiting" && match.teams.every((team) => team !== null))) &&
             <button type="button" className="button button-secondary" onClick={() => onMatch(match)}>{match.status === "live" ? "Keep score" : "Start match"}<span className="sr-only"> {match.id}</span></button>} />)}</div>
       </section>)}
-    </div> : <div className="tournament-table-panel">
+    </div> : completed ? <CompletedPairStats stats={stats} /> : <div className="tournament-table-panel">
       <p className="profile-empty">{elimination ? "Totals from finished matches." : "Standings use wins, then point difference, then points scored. Exact ties share a place."}</p>
       <div className="tournament-table-scroll"><table className="tournament-table">
         <thead><tr><th scope="col">Pair</th><th scope="col">Wins</th><th scope="col">Losses</th><th scope="col">For</th><th scope="col">Against</th><th scope="col">Diff</th><th scope="col">Time</th></tr></thead>

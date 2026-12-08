@@ -37,7 +37,7 @@ export async function GET(request: Request) {
           c.created_by = viewer.player_key AS owned,
           (c.created_by = viewer.player_key OR coalesce(chair.player_key = viewer.player_key, 0)) AS managesMembership
         FROM philsa_guest_clubs c CROSS JOIN viewer LEFT JOIN philsa_guest_profiles chair ON chair.id = c.chairman_id
-        WHERE c.moderation_status = 'approved' OR c.created_by = viewer.player_key
+        WHERE c.moderation_status = 'approved' OR c.created_by = viewer.player_key OR chair.player_key = viewer.player_key
       ) SELECT c.*, CASE WHEN c.managesMembership THEN (
         SELECT count(*) FROM philsa_guest_profiles p LEFT JOIN philsa_accounts a ON a.player_key = p.player_key
         WHERE p.requested_club_id = c.id AND p.club_request_status = 'pending' AND coalesce(a.moderation_status, 'approved') <> 'banned'

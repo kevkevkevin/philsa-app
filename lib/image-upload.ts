@@ -15,3 +15,16 @@ export async function readImage(request: Request, limit: number) {
   for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
   return bytes;
 }
+export const imageUploadLimit = 4 * 1024 * 1024;
+export const imageMimeTypes = ["image/jpeg", "image/png", "image/webp"] as const;
+export type ImageMimeType = (typeof imageMimeTypes)[number];
+export const imageExtensions: Record<ImageMimeType, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
+
+export function matchesImageType(bytes: Uint8Array, type: ImageMimeType) {
+  if (bytes.length < 16) return false;
+  if (type === "image/jpeg") return bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255;
+  if (type === "image/png") return [137, 80, 78, 71, 13, 10, 26, 10].every((byte, index) => bytes[index] === byte);
+  const decoder = new TextDecoder();
+  return decoder.decode(bytes.slice(0, 4)) === "RIFF" && decoder.decode(bytes.slice(8, 12)) === "WEBP";
+}
+

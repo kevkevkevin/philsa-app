@@ -1,21 +1,13 @@
 import { sessionPlayer } from "@/lib/account";
 import { getBannerStorage, getDatabase } from "@/db/runtime";
-import { bannerMimeTypes, bannerUploadLimit, clubBannerUrl } from "@/lib/club-banners";
+import { clubBannerUrl } from "@/lib/club-banners";
 import { isAppOrigin, uuidPattern } from "@/lib/guest";
-import { readImage } from "@/lib/image-upload";
+import { imageExtensions, imageMimeTypes, imageUploadLimit, matchesImageType, readImage, type ImageMimeType } from "@/lib/image-upload";
 
 export const dynamic = "force-dynamic";
 const fail = (error: string, status: number) => Response.json({ error }, { status, headers: { "Cache-Control": "no-store" } });
-type BannerType = (typeof bannerMimeTypes)[number];
-const extensions: Record<BannerType, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
-
-function imageSignature(bytes: Uint8Array, type: BannerType) {
-  if (bytes.length < 16) return false;
-  if (type === "image/jpeg") return bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255;
-  if (type === "image/png") return [137, 80, 78, 71, 13, 10, 26, 10].every((byte, index) => bytes[index] === byte);
-  const decoder = new TextDecoder();
-  return decoder.decode(bytes.slice(0, 4)) === "RIFF" && decoder.decode(bytes.slice(8, 12)) === "WEBP";
-}
+const bannerManager = "(created_by = ? OR chairman_id = (SELECT id FROM philsa_guest_profiles WHERE player_key = ?))";
+const denied = "Only the club chairman or creator can upload its banner.";
 
 export async function GET(request: Request) {
   const DB = getDatabase();
@@ -28,7 +20,7 @@ export async function GET(request: Request) {
   if (!row?.banner_key) return new Response(null, { status: 404 });
   if (row.moderation_status !== "approved") {
     const { key } = await sessionPlayer(DB, request);
-    if (!key || !await DB.prepare("SELECT 1 FROM philsa_guest_clubs WHERE id = ? AND created_by = ?").bind(id, key).first()) {
+    if (!key || !await DB.prepare(`SELECT 1 FROM philsa_guest_clubs WHERE id = ? AND ${bannerManager}`).bind(id, key, key).first()) {
       return new Response(null, { status: 404, headers: { "Cache-Control": "no-store" } });
     }
   }
@@ -46,23 +38,23 @@ export async function POST(request: Request) {
   const DB = getDatabase();
   const BUCKET = getBannerStorage();
   if (!DB || !BUCKET) return fail("Banner storage is unavailable.", 503);
-  const type = request.headers.get("Content-Type") as BannerType;
-  if (!bannerMimeTypes.includes(type)) return fail("Choose a JPEG, PNG, or WebP image.", 415);
+  const type = request.headers.get("Content-Type") as ImageMimeType;
+  if (!imageMimeTypes.includes(type)) return fail("Choose a JPEG, PNG, or WebP image.", 415);
   try {
-    const { key: owner } = await sessionPlayer(DB, request);
-    if (!owner) return fail("Only the club owner can upload its banner.", 403);
-    const row = await DB.prepare("SELECT banner_key FROM philsa_guest_clubs WHERE id = ? AND created_by = ?")
-      .bind(id, owner).first<{ banner_key: string | null }>();
-    if (!row) return fail("Only the club owner can upload its banner.", 403);
-    const bytes = await readImage(request, bannerUploadLimit);
-    if (!bytes) return fail("Choose an image smaller than 4 MB.", 413);
-    if (!imageSignature(bytes, type)) return fail("This file doesn’t match the selected image format.", 415);
-    const key = `club-banners/${id}/${crypto.randomUUID()}.${extensions[type]}`;
+    const { key: manager } = await sessionPlayer(DB, request);
+    if (!manager) return fail(denied, 403);
+    const row = await DB.prepare(`SELECT banner_key FROM philsa_guest_clubs WHERE id = ? AND ${bannerManager}`)
+      .bind(id, manager, manager).first<{ banner_key: string | null }>();
+    if (!row) return fail(denied, 403);
+    const bytes = await readImage(request, imageUploadLimit);
+    if (!bytes) return fail("Choose an image up to 4 MB.", 413);
+    if (!matchesImageType(bytes, type)) return fail("This file doesn’t match the selected image format.", 415);
+    const key = `club-banners/${id}/${crypto.randomUUID()}.${imageExtensions[type]}`;
     await BUCKET.put(key, bytes.buffer, type);
     let saved;
     try {
-      saved = await DB.prepare("UPDATE philsa_guest_clubs SET banner_key = ? WHERE id = ? AND created_by = ? AND banner_key IS ? RETURNING id")
-        .bind(key, id, owner, row.banner_key).first();
+      saved = await DB.prepare(`UPDATE philsa_guest_clubs SET banner_key = ? WHERE id = ? AND ${bannerManager} AND banner_key IS ? RETURNING id`)
+        .bind(key, id, manager, manager, row.banner_key).first();
     } catch (error) {
       await BUCKET.delete(key).catch(() => {});
       throw error;

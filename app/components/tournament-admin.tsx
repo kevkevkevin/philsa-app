@@ -159,6 +159,19 @@ export function TournamentAdmin() {
     finally { setPending(false); }
   }
 
+  async function uploadWinnerPhoto(teamId: number, file: File) {
+    if (!event) return;
+    const id = event.id;
+    const response = await fetch(`${adminPath}/winner-photo?id=${encodeURIComponent(id)}&team=${teamId}`, {
+      method: "POST", body: file, headers: { "Content-Type": file.type },
+    });
+    const result = await response.json().catch(() => null) as { photoVersion?: string; version?: number; error?: string } | null;
+    if (!response.ok || !result?.photoVersion || result.version === undefined) throw new Error(result?.error || "The winner photo couldn’t be uploaded.");
+    const { photoVersion, version } = result;
+    setFeed((current) => current?.tournament?.id === id ? { ...current, tournament: { ...current.tournament,
+      version: Math.max(current.tournament.version, version), winnerPhotos: { ...current.tournament.winnerPhotos, [teamId]: photoVersion } } } : current);
+  }
+
   return <div className="tournament-admin dialog-stack">
     <div className="tournament-admin-actions">
       {!!feed?.tournaments.length && <label>Tournament<select disabled={pending} value={event?.id ?? ""} onChange={(change) => {
@@ -182,7 +195,7 @@ export function TournamentAdmin() {
           {(event.status === "live" || event.status === "draft") && <button type="button" className="button button-secondary" disabled={pending} onClick={() => setConfirm("cancel")}>Cancel tournament</button>}
         </div>
         {(event.status === "draft" || event.status === "live") && <TournamentCourtScorers key={event.id} tournament={event} pending={pending} submit={mutate} />}
-        <TournamentBoard key={event.id} tournament={event} canScore={() => true}
+        <TournamentBoard key={event.id} tournament={event} canScore={() => true} uploadWinnerPhoto={uploadWinnerPhoto}
           onCourt={(next) => { setError(""); setMatchId(next.id); }} onMatch={(next) => { setError(""); setMatchId(next.id); }} />
       </> : feed ? <p className="profile-empty">Create a tournament to build your first bracket.</p> : !error && <p role="status">Loading tournaments…</p>}
 

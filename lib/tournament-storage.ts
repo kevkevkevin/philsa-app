@@ -7,13 +7,13 @@ import { isTournamentScoreAction, makeBracket, readTournamentCourt, readTourname
 
 const summary = "id, title, venue, format, status, started_at AS startedAt, ended_at AS endedAt, version";
 const publicStatus = "status IN ('live', 'completed')";
-type Details = Pick<Tournament, "target" | "teams" | "matches" | "entries" | "courtScorers">;
+type Details = Pick<Tournament, "target" | "teams" | "matches" | "entries" | "courtScorers" | "winnerPhotos">;
 const activeOfficial = `FROM philsa_guest_profiles p JOIN philsa_accounts a ON a.player_key = p.player_key
   WHERE a.deleted_at IS NULL AND a.moderation_status <> 'banned'`;
 const denied = "Only the assigned scorer can score this court.";
 const scoreConflict = "The score on this court changed. Review the latest score and try again.";
 
-async function readTournament(db: Database, id: string, admin: boolean) {
+export async function readTournament(db: Database, id: string, admin: boolean) {
   const row = await db.prepare(`SELECT ${summary}, details FROM philsa_tournaments WHERE id = ? AND (${admin ? "1" : publicStatus})`)
     .bind(id).first<TournamentSummary & { details: string }>();
   if (!row) return null;
@@ -64,7 +64,7 @@ export async function tournamentEntrants(db: Database, query: string, clubId: st
     .bind(foundingClub.id, foundingClub.name, clubId, clubId, foundingClub.id, query.toLowerCase()).all<TournamentEntrant>()).results;
 }
 
-function encode({ target, teams, matches, entries, courtScorers }: Details) { return JSON.stringify({ target, teams, matches, entries, courtScorers }); }
+function encode({ target, teams, matches, entries, courtScorers, winnerPhotos }: Details) { return JSON.stringify({ target, teams, matches, entries, courtScorers, winnerPhotos }); }
 
 function saveTournament(db: Database, next: Tournament, expectedVersion: number, officialId?: string) {
   return db.prepare(`UPDATE philsa_tournaments SET title = ?, venue = ?, format = ?, status = ?, details = ?, started_at = ?, ended_at = ?, version = ?
